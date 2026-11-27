@@ -1,0 +1,14 @@
+# Real letters and their answer files: personal data, never commit
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+
+# Local secrets / settings
+.env
+
+# Generated results from scripts
+outputs/
