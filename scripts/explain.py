@@ -15,28 +15,16 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import sys
-from collections import defaultdict
 from pathlib import Path
 
-from letter_explainer import deadlines
+from letter_explainer import deadlines, render
 from letter_explainer.config import LLM_MODEL
-from letter_explainer.evidence import draw_highlights, line_boxes
 from letter_explainer.loading import letter_files
 from letter_explainer.pipeline import analyze_letter
 from letter_explainer.synthetic import save_jpg
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "outputs" / "explain"
-
-# Highlight colour per kind of fact (BGR)
-COLORS = {
-    "sender": (160, 160, 160),
-    "letter_date": (230, 160, 40),
-    "references": (200, 90, 200),
-    "amounts": (0, 165, 255),
-    "deadlines": (60, 60, 230),
-    "actions": (80, 190, 60),
-}
 
 
 def main() -> int:
@@ -90,21 +78,10 @@ def main() -> int:
         score = f"{ev.match.score:.0f}" if ev.match else "-"
         print(f"  {ev.field:16} {ev.status:10} score {score:>3}   {ev.quote[:70]!r}")
 
-    # Highlighted pages
-    boxes: dict[tuple[int, tuple[int, int, int]], list] = defaultdict(list)
-    for ev in analysis.evidence:
-        if ev.match:
-            color = COLORS[ev.field.split("[")[0]]
-            for page, box in line_boxes(ev.match.words):
-                boxes[(page, color)].append(box)
     out_dir = OUTPUT_DIR / (files[0].parent.name + "_" + files[0].stem)
     out_dir.mkdir(parents=True, exist_ok=True)
-    for page in analysis.document.pages:
-        image = page.image
-        for (page_index, color), page_boxes in boxes.items():
-            if page_index == page.index:
-                image = draw_highlights(image, page_boxes, color)
-        save_jpg(image, out_dir / f"page{page.index + 1}.jpg")
+    for number, image in enumerate(render.highlighted_pages(analysis), 1):
+        save_jpg(image, out_dir / f"page{number}.jpg")
     print(f"\nHighlighted pages saved to {out_dir.relative_to(ROOT)}")
     return 0
 

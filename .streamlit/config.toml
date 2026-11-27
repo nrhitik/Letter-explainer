@@ -1,0 +1,7 @@
+# Privacy: the app is only reachable from this computer, and Streamlit
+# does not send usage statistics.
+[server]
+address = "localhost"
+
+[browser]
+gatherUsageStats = false

@@ -13,4 +13,5 @@ pillow==13.0.0
 pytesseract==0.3.13
 rapidfuzz==3.14.6
 holidays==0.109
+streamlit==1.67.0
 pytest==9.2.0
