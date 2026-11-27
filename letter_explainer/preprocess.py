@@ -37,24 +37,30 @@ def find_page_corners(image: np.ndarray) -> np.ndarray | None:
     or None if there is no clear page outline, for example because the image is
     already cropped to the page.
     """
+    return detect_page(image)[0]
+
+
+def detect_page(image: np.ndarray) -> tuple[np.ndarray | None, str | None]:
+    """Like find_page_corners, but also says which method found the page."""
     height, width = image.shape[:2]
     scale = min(1.0, 1000 / max(height, width))  # work on a small copy: faster, less noise
     small = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else image
     gray = cv2.GaussianBlur(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), (5, 5), 0)
     small_area = gray.shape[0] * gray.shape[1]
 
-    # Three ways to see the page:
+    # Two ways to see the page:
     #  edges      its outline (edge thresholds adapt to the photo's overall brightness)
-    #  bright     bright paper on a darker table
     #  colourless paper is white or grey even in shadow, while most tables have colour
+    # A third way, "bright paper on a darker table" (Otsu threshold on brightness),
+    # was removed: on the real letters it found a bright area inside the letter
+    # instead of the page on 11 of 12 pages, and cropping to it ruined the OCR.
     median = float(np.median(gray))
     edges = cv2.Canny(gray, int(max(0, 0.67 * median)), int(min(255, 1.33 * median)))
     edges = cv2.dilate(edges, np.ones((3, 3), np.uint8), iterations=2)
-    _, bright = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     saturation = cv2.GaussianBlur(cv2.cvtColor(small, cv2.COLOR_BGR2HSV)[..., 1], (5, 5), 0)
     _, colourless = cv2.threshold(saturation, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
 
-    for outline in (edges, bright, colourless):
+    for method, outline in (("edges", edges), ("colourless", colourless)):
         contours, _ = cv2.findContours(outline, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:5]:
             if cv2.contourArea(contour) < 0.25 * small_area:
@@ -64,9 +70,9 @@ def find_page_corners(image: np.ndarray) -> np.ndarray | None:
                 continue
             corners = order_corners(approx.reshape(4, 2) / scale)
             if _covers_whole_image(corners, width, height) or not _plausible_page(corners):
-                return None
-            return corners
-    return None
+                return None, None
+            return corners, method
+    return None, None
 
 
 def _covers_whole_image(corners: np.ndarray, width: int, height: int, tolerance: float = 0.03) -> bool:

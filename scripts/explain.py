@@ -6,17 +6,19 @@ page with the quoted passages highlighted, one colour per kind of fact, to
 outputs/explain/.
 
 Usage (from the project folder):
-    .venv\\Scripts\\python.exe -m scripts.explain samples\\generated\\rundfunk_01\\photo.jpg
-    .venv\\Scripts\\python.exe -m scripts.explain data\\Letter\\L003        (a folder: all its pages)
+    .venv\\Scripts\\python.exe -m scripts.explain samples\\generated\\rundfunk_01\\photo.jpg --state TH
+    .venv\\Scripts\\python.exe -m scripts.explain data\\Letter\\L003 --state TH --received 2026-11-24
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import sys
 from collections import defaultdict
 from pathlib import Path
 
+from letter_explainer import deadlines
 from letter_explainer.config import LLM_MODEL
 from letter_explainer.evidence import draw_highlights, line_boxes
 from letter_explainer.loading import letter_files
@@ -42,6 +44,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("paths", nargs="+", type=Path, help="page files in order, or one letter folder")
     parser.add_argument("--model", default=LLM_MODEL)
+    parser.add_argument("--state", choices=sorted(deadlines.STATES), help="your Bundesland, for public holidays")
+    parser.add_argument("--received", type=dt.date.fromisoformat, help="date you received the letter, YYYY-MM-DD")
     args = parser.parse_args()
 
     files = letter_files(args.paths[0]) if len(args.paths) == 1 and args.paths[0].is_dir() else args.paths
@@ -57,9 +61,22 @@ def main() -> int:
         print(f"Reference: {r.label}: {r.value}")
     for a in f.amounts:
         print(f"Amount:    {a.amount} [{a.category}] {a.meaning}")
+    safe_dates = []
     for d in f.deadlines:
         when = d.date if d.kind == "fixed_date" else f"{d.count} {d.unit} from {d.starts_from}"
         print(f"Deadline:  {when}: {d.task}")
+        if args.state:
+            result = deadlines.calculate(d, analysis.letter_date, f.sender_kind, args.state, args.received)
+            if result.problem:
+                print(f"           cannot calculate: {result.problem}")
+            else:
+                print(f"           due {deadlines.show(result.due)}, safe: act by {deadlines.show(result.safe)}")
+                for step in result.steps:
+                    print(f"             - {step}")
+                safe_dates.append(result.safe)
+    if args.state:
+        level = deadlines.urgency(f.action_needed, analysis.is_reminder, safe_dates, dt.date.today())
+        print(f"Urgency:   {level}")
     print(f"Action:    {'needed' if f.action_needed else 'none'}")
     for a in f.actions:
         print(f"  - {a.value}")
