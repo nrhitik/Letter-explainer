@@ -2,6 +2,14 @@
 # Setup (Windows, from the project folder):
 #   python -m venv .venv
 #   .venv\Scripts\python.exe -m pip install -r requirements.txt
+# Also needed outside Python: Ollama (https://ollama.com) and Tesseract OCR with German.
 ollama==0.6.3
 pydantic==2.14.4
 pyyaml==6.0.4
+pymupdf==2.2                      # AGPL-3.0, which is why this project is AGPL-3.0 too
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+pillow==13.0.0
+pytesseract==0.3.13
+rapidfuzz==3.14.6
+pytest==9.2.0

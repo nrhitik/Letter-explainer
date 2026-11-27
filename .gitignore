@@ -12,3 +12,6 @@ __pycache__/
 
 # Generated results from scripts
 outputs/
+
+# Made-up test images: recreate with  python -m scripts.make_test_images
+samples/generated/
