@@ -49,17 +49,23 @@ class Deadline(BaseModel):
 
 
 class LetterFields(BaseModel):
-    """Facts extracted from one official German letter."""
+    """Facts extracted from one official German letter.
+
+    The lists have a maximum length ("maxItems" in the JSON schema). Ollama
+    enforces it while the model writes, which stops a small model from getting
+    stuck repeating list items until it runs out of room (seen on a real letter:
+    about 119 "actions" and an unfinished answer).
+    """
 
     sender: Fact
     sender_kind: SenderKind
     letter_type: LetterType
     letter_date: Fact = Field(description="value in YYYY-MM-DD.")
-    references: list[Reference]
-    amounts: list[Amount]
-    deadlines: list[Deadline]
+    references: list[Reference] = Field(max_length=10)
+    amounts: list[Amount] = Field(max_length=15)
+    deadlines: list[Deadline] = Field(max_length=6)
     action_needed: bool
-    actions: list[Fact] = Field(description="Each value is one thing the recipient has to do, in plain English.")
+    actions: list[Fact] = Field(max_length=8, description="Each value is one thing the recipient has to do, in plain English.")
     summary: str = Field(description="2 to 4 sentences in plain English.")
 
 
@@ -75,6 +81,7 @@ General rules:
 - Write every explanation (meaning, task, actions, summary) in simple English. German words may appear only inside quotes, or in brackets after the English word, e.g. "late payment surcharge (Säumniszuschlag)".
 - Write dates as YYYY-MM-DD.
 - If something is not in the letter, use an empty list.
+- List each reference, amount, deadline and action only once.
 
 letter_type:
 - health_insurance: from a health insurer (Krankenkasse or Krankenversicherung).

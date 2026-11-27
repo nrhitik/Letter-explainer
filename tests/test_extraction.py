@@ -34,6 +34,13 @@ def answer_with(content: str):
     return chat, calls
 
 
+def test_lists_have_a_maximum_length_in_the_schema():
+    # Ollama enforces maxItems while the model writes: no endless lists
+    properties = extraction.SCHEMA["properties"]
+    for name in ("references", "amounts", "deadlines", "actions"):
+        assert properties[name]["maxItems"] > 0
+
+
 def test_context_size_grows_with_the_letter():
     assert extraction.context_size(3_000) == 8192
     assert extraction.context_size(30_000) == 16384
