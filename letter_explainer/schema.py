@@ -84,7 +84,6 @@ General rules:
 - Write every explanation (meaning, task, actions, summary) in simple English. German words may appear only inside quotes, or in brackets after the English word, e.g. "late payment surcharge (Säumniszuschlag)".
 - Write dates as YYYY-MM-DD.
 - If something is not in the letter, use an empty list.
-- List each reference, amount, deadline and action only once.
 
 letter_type:
 - health_insurance: from a health insurer (Krankenkasse or Krankenversicherung).
