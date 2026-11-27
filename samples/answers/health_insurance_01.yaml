@@ -1,0 +1,20 @@
+# Correct answers for the made-up letter samples/health_insurance_01.txt
+letter_type: health_insurance
+sender: Nordstern Krankenkasse
+sender_kind: public_body
+letter_date: 2026-11-12
+references:
+  - label: Unser Zeichen
+    value: "BV-2026-448812"
+  - label: Versichertennummer
+    value: "A123456789"
+amounts:
+  - amount: "245,67"
+    category: only_if        # only if the family insurance ends
+deadlines:
+  - kind: relative
+    count: 4
+    unit: weeks
+    starts_from: receipt     # "nach Zugang dieses Schreibens"
+action_needed: true
+notes: ""

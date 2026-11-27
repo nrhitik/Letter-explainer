@@ -16,6 +16,9 @@ from pydantic import BaseModel, Field
 LetterType = Literal["health_insurance", "broadcasting_fee", "bank", "other"]
 SenderKind = Literal["public_body", "company"]
 AmountCategory = Literal["pay", "receive", "only_if", "info"]
+DeadlineKind = Literal["fixed_date", "relative"]
+TimeUnit = Literal["days", "weeks", "months"]
+StartsFrom = Literal["receipt", "letter_date", "unclear"]
 
 
 class Fact(BaseModel):
@@ -39,11 +42,11 @@ class Amount(BaseModel):
 class Deadline(BaseModel):
     quote: str = Field(description="Exact text copied from the letter.")
     task: str = Field(description="What the recipient must do by this deadline, in plain English.")
-    kind: Literal["fixed_date", "relative"]
+    kind: DeadlineKind
     date: Optional[str] = Field(description="YYYY-MM-DD for a fixed_date deadline, otherwise null.")
     count: Optional[int] = Field(description="For a relative deadline: the number, e.g. 2 for 'zwei Wochen'. Otherwise null.")
-    unit: Optional[Literal["days", "weeks", "months"]] = Field(description="For a relative deadline, otherwise null.")
-    starts_from: Optional[Literal["receipt", "letter_date", "unclear"]] = Field(
+    unit: Optional[TimeUnit] = Field(description="For a relative deadline, otherwise null.")
+    starts_from: Optional[StartsFrom] = Field(
         description="For a relative deadline: when the time span starts. Otherwise null."
     )
 

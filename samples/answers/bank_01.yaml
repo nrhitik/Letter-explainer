@@ -1,0 +1,20 @@
+# Correct answers for the made-up letter samples/bank_01.txt
+letter_type: bank
+sender: Beispielbank AG
+sender_kind: company
+letter_date: 2026-11-03
+references:
+  - label: Kundennummer
+    value: "7781 2345"
+amounts:
+  - amount: "4,90"
+    category: info           # the old monthly fee
+  - amount: "6,90"
+    category: info           # the new monthly fee: nothing to pay now
+  - amount: "12,00"
+    category: info           # the new yearly card fee
+deadlines:
+  - kind: fixed_date
+    date: 2027-01-15         # not 2027-02-01, the day the new fees start
+action_needed: true
+notes: ""

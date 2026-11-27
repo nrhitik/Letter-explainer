@@ -1,0 +1,63 @@
+import datetime as dt
+from decimal import Decimal
+
+import pytest
+
+from letter_explainer import scoring
+from tests.fakes import make_analysis
+
+# Correct answers for the made-up letter in tests/fakes.py
+EXPECTED = {
+    "letter_type": "broadcasting_fee",
+    "sender": "Beitragsservice (Beispiel)",
+    "sender_kind": "public_body",
+    "letter_date": dt.date(2026, 11, 20),
+    "references": [{"label": "IBAN", "value": "DE89 3704 0044 0532 0130 00"}],  # IBANs are not scored here
+    "amounts": [{"amount": "55,08", "category": "pay"}, {"amount": "8,00", "category": "only_if"}],
+    "deadlines": [{"kind": "relative", "count": 2, "unit": "weeks", "starts_from": "letter_date"}],
+    "action_needed": True,
+}
+
+
+@pytest.mark.parametrize(
+    "text, value",
+    [("55,08 Euro", "55.08"), ("1.234,56 €", "1234.56"), ("55.08", "55.08"), ("EUR 12", "12.00"), ("1.234 Euro", "1234.00")],
+)
+def test_parse_amount(text, value):
+    assert scoring.parse_amount(text) == Decimal(value)
+
+
+def test_parse_amount_without_number():
+    assert scoring.parse_amount("kein Betrag") is None
+
+
+def test_sender_names_may_differ_a_little():
+    assert scoring.same_sender("Techniker Krankenkasse", "Techniker Krankenkasse (TK)")
+    assert scoring.same_sender("Beitragsservice", "ARD ZDF Deutschlandradio Beitragsservice")
+    assert not scoring.same_sender("Techniker Krankenkasse", "Beispielbank AG")
+
+
+def test_compare_with_the_made_up_letter():
+    score = scoring.compare("X", EXPECTED, make_analysis())
+    assert all(score.single.values())
+    assert (score.references.expected, score.references.predicted) == (0, 0)  # IBAN left out on both sides
+    # 55,08 found with the right category; 8,00 missing; the tool's made-up 5,00 counts against precision
+    assert (score.amounts.found, score.amounts.expected, score.amounts.predicted) == (1, 2, 2)
+    assert (score.amounts.detail_right, score.amounts.detail_total) == (1, 1)
+    # "unclear" and "letter_date" both mean "not from receipt": counted as right
+    assert (score.deadlines.found, score.deadlines.detail_right) == (1, 1)
+    assert score.quotes["not found"] == 1
+
+
+def test_wrong_single_fields_are_named():
+    expected = {**EXPECTED, "letter_type": "bank", "letter_date": dt.date(2026, 11, 21)}
+    line = scoring.letter_line(scoring.compare("X", expected, make_analysis()))
+    assert "wrong: letter_type, letter_date" in line
+
+
+def test_a_failed_letter_counts_as_all_wrong():
+    summary = scoring.summarize([scoring.failed("X", EXPECTED), scoring.compare("Y", EXPECTED, make_analysis())])
+    assert summary["failed"] == 1
+    assert summary["letter_type"] == {"right": 1, "total": 2}
+    assert summary["amounts"]["expected"] == 4 and summary["amounts"]["found"] == 1
+    assert "Letters scored: 2" in scoring.summary_table(summary)

@@ -1,0 +1,20 @@
+# Correct answers for the made-up letter samples/rundfunk_01.txt
+letter_type: broadcasting_fee
+sender: Beitragsservice (Beispiel)
+sender_kind: public_body
+letter_date: 2026-11-20
+references:
+  - label: Beitragsnummer
+    value: "123 456 789"
+amounts:
+  - amount: "55,08"
+    category: pay
+  - amount: "8,00"
+    category: only_if        # surcharge only if not paid
+deadlines:
+  - kind: relative
+    count: 2
+    unit: weeks
+    starts_from: unclear     # the letter does not say; 15.11.2026 is the past due date, not a deadline
+action_needed: true
+notes: ""
