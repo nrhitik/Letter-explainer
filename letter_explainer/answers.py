@@ -103,7 +103,14 @@ def check(data: dict) -> Report:
     _check_keys(r, "top level", data, TOP_KEYS)
 
     _check_choice(r, "letter_type", data.get("letter_type"), LETTER_TYPES)
-    _check_text(r, "sender", data.get("sender"))
+    sender = data.get("sender")
+    if isinstance(sender, list):  # several acceptable ways of writing the sender's name
+        if not sender:
+            r.missing.append("sender")
+        for i, name in enumerate(sender, 1):
+            _check_text(r, f"sender[{i}]", name)
+    else:
+        _check_text(r, "sender", sender)
     _check_choice(r, "sender_kind", data.get("sender_kind"), SENDER_KINDS)
     _check_date(r, "letter_date", data.get("letter_date"))
 

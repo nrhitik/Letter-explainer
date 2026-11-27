@@ -26,7 +26,7 @@ from letter_explainer.answers import load
 from letter_explainer.checks import parse_iso_date
 from letter_explainer.loading import letter_files
 from letter_explainer.reading import read_letter
-from letter_explainer.scoring import _as_date, parse_amount, same_sender
+from letter_explainer.scoring import _as_date, expected_senders, is_iban, normalize_reference, parse_amount, same_sender
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "Letter"
@@ -39,7 +39,8 @@ def initials(name: str) -> str:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    runs = sorted(p for p in EVAL.glob("*_build_*") if (p / "predictions.json").exists())
+    model = sys.argv[1].replace(":", "-") if len(sys.argv) > 1 else ""  # optional: only runs of this model
+    runs = sorted(p for p in EVAL.glob(f"*_build_*{model}") if (p / "predictions.json").exists())
     if not runs:
         print("No build evaluation yet. Run first:  .venv\\Scripts\\python.exe -m scripts.evaluate")
         return 1
@@ -54,6 +55,20 @@ def main() -> int:
         letter_date = _as_date(expected["letter_date"])
         print(f"== {letter} ({len(text)} characters of OCR text)")
 
+        # References the tool missed: written differently, or really missing?
+        given_refs = [normalize_reference(r["value"]) for r in fields["references"]]
+        missed_refs = [
+            normalize_reference(r["value"])
+            for r in expected.get("references") or []
+            if not is_iban(r.get("label"), r["value"])
+            and not any(normalize_reference(r["value"]) == g for g in given_refs)
+        ]
+        if missed_refs:
+            inside = sum(any(m in g for g in given_refs) for m in missed_refs)
+            in_ocr = sum(m in normalize_reference(text) for m in missed_refs)
+            print(f"   references: {len(missed_refs)} not given exactly; {inside} of those appear inside a longer value "
+                  f"the tool gave; {in_ocr} appear in the OCR text")
+
         # Amounts
         wanted = [parse_amount(a["amount"]) for a in expected.get("amounts") or []]
         given = {parse_amount(a["amount"]) for a in fields["amounts"]}
@@ -64,8 +79,10 @@ def main() -> int:
                   f"{sum(m not in in_text for m in missed)} are not (misread or missing)")
 
         # Sender
-        if not same_sender(str(expected["sender"]), fields["sender"]["value"]):
-            a, b = str(expected["sender"]), fields["sender"]["value"]
+        names = expected_senders(expected)
+        if not any(same_sender(name, fields["sender"]["value"]) for name in names):
+            b = fields["sender"]["value"]
+            a = max(names, key=lambda name: fuzz.token_set_ratio(name.lower(), b.lower()))  # the closest one
             abbreviation = initials(a) == b.lower().replace(" ", "") or initials(b) == a.lower().replace(" ", "")
             print(f"   sender: similarity {fuzz.token_set_ratio(a.lower(), b.lower()):.0f}/100, "
                   f"words {len(a.split())} (yours) vs {len(b.split())} (tool), one is the initials of the other: {abbreviation}")

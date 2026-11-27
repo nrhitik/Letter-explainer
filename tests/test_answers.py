@@ -35,6 +35,12 @@ def test_valid_file_is_ok():
     assert status_and_errors(VALID) == ("ok", "")
 
 
+def test_sender_may_list_several_acceptable_names():
+    several = VALID.replace("sender: Beispielbank AG", "sender:\n  - Beispielbank AG\n  - Beispielbank")
+    assert status_and_errors(several) == ("ok", "")
+    assert "sender" in check(yaml.safe_load(VALID.replace("sender: Beispielbank AG", "sender: []"))).missing
+
+
 def test_blank_file_is_not_started():
     blank = "letter_type:\nsender:\nsender_kind:\nletter_date:\nreferences: []\namounts: []\ndeadlines: []\naction_needed:\n"
     assert status_and_errors(blank)[0] == "not started"

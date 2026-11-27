@@ -37,6 +37,13 @@ def test_sender_names_may_differ_a_little():
     assert not scoring.same_sender("Techniker Krankenkasse", "Beispielbank AG")
 
 
+def test_any_listed_sender_name_is_accepted():
+    expected = {**EXPECTED, "sender": ["Rundfunk Beitragsstelle", "Beitragsservice (Beispiel)"]}
+    assert scoring.compare("X", expected, make_analysis()).single["sender"]
+    expected = {**EXPECTED, "sender": ["Rundfunk Beitragsstelle"]}
+    assert not scoring.compare("X", expected, make_analysis()).single["sender"]
+
+
 def test_compare_with_the_made_up_letter():
     score = scoring.compare("X", EXPECTED, make_analysis())
     assert all(score.single.values())

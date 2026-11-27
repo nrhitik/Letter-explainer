@@ -161,12 +161,18 @@ def _score_deadlines(expected: list[dict], analysis: Analysis) -> ListScore:
     return score
 
 
+def expected_senders(expected: dict) -> list[str]:
+    """The answer file may give one sender name or a list of acceptable ones."""
+    sender = expected["sender"]
+    return [str(name) for name in sender] if isinstance(sender, list) else [str(sender)]
+
+
 def compare(letter: str, expected: dict, analysis: Analysis) -> LetterScore:
     f = analysis.fields
     single = {
         "letter_type": expected["letter_type"] == f.letter_type,
         "sender_kind": expected["sender_kind"] == f.sender_kind,
-        "sender": same_sender(str(expected["sender"]), f.sender.value),
+        "sender": any(same_sender(name, f.sender.value) for name in expected_senders(expected)),
         "letter_date": _as_date(expected["letter_date"]) == analysis.letter_date,
         "action_needed": expected["action_needed"] == f.action_needed,
     }
