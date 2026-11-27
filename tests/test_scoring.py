@@ -44,9 +44,24 @@ def test_compare_with_the_made_up_letter():
     # 55,08 found with the right category; 8,00 missing; the tool's made-up 5,00 counts against precision
     assert (score.amounts.found, score.amounts.expected, score.amounts.predicted) == (1, 2, 2)
     assert (score.amounts.detail_right, score.amounts.detail_total) == (1, 1)
+    # key amounts: the one amount to pay is found with the right category
+    assert (score.key_amounts.found, score.key_amounts.expected, score.key_amounts.predicted) == (1, 1, 1)
     # "unclear" and "letter_date" both mean "not from receipt": counted as right
     assert (score.deadlines.found, score.deadlines.detail_right) == (1, 1)
     assert score.quotes["not found"] == 1
+
+
+def test_a_repeated_amount_counts_once():
+    expected = {**EXPECTED, "amounts": EXPECTED["amounts"] + [{"amount": "55,08 Euro", "category": "pay"}]}
+    score = scoring.compare("X", expected, make_analysis())
+    assert score.amounts.expected == 2
+
+
+def test_a_false_you_pay_counts_against_the_tool():
+    # the answer key says 55,08 is only information: the tool's "pay" is wrong
+    expected = {**EXPECTED, "amounts": [{"amount": "55,08", "category": "info"}]}
+    score = scoring.compare("X", expected, make_analysis())
+    assert (score.key_amounts.found, score.key_amounts.expected, score.key_amounts.predicted) == (0, 0, 1)
 
 
 def test_wrong_single_fields_are_named():
@@ -60,4 +75,5 @@ def test_a_failed_letter_counts_as_all_wrong():
     assert summary["failed"] == 1
     assert summary["letter_type"] == {"right": 1, "total": 2}
     assert summary["amounts"]["expected"] == 4 and summary["amounts"]["found"] == 1
+    assert summary["key_amounts"]["expected"] == 2 and summary["key_amounts"]["found"] == 1
     assert "Letters scored: 2" in scoring.summary_table(summary)

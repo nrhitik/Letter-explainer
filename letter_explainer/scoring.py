@@ -5,7 +5,11 @@ are right or wrong. Lists are matched item by item:
 
   references  matched ignoring spaces and punctuation; IBANs are left out on both
               sides, because the IBAN checksum checks those separately
-  amounts     matched by value (55,08 = 55.08); then the category is checked
+  amounts     matched by value (55,08 = 55.08); then the category is checked.
+              Each distinct amount and category counts once, even if the letter
+              repeats it. "Key amounts" are the ones to pay or receive: found
+              only with the right category, and every key amount the tool gives
+              that is not one of them counts against it (a false "you pay")
   deadlines   matched by date (fixed) or by count + unit (relative); then the
               starting point is checked as "receipt" vs "not receipt", the only
               difference the deadline calculator makes
@@ -27,6 +31,8 @@ from .checks import parse_iso_date
 from .pipeline import Analysis
 
 SINGLE_FIELDS = ("letter_type", "sender_kind", "sender", "letter_date", "action_needed")
+LIST_FIELDS = ("references", "amounts", "key_amounts", "deadlines")
+KEY_CATEGORIES = ("pay", "receive")
 
 
 @dataclass
@@ -44,6 +50,7 @@ class LetterScore:
     single: dict[str, bool]
     references: ListScore
     amounts: ListScore
+    key_amounts: ListScore  # amounts to pay or receive
     deadlines: ListScore
     quotes: dict[str, int] = field(default_factory=dict)  # evidence status -> count
     seconds: float = 0.0
@@ -109,9 +116,14 @@ def _score_references(expected: list[dict], analysis: Analysis) -> ListScore:
     return ListScore(found=sum(matches(w) for w in wanted), expected=len(wanted), predicted=len(given))
 
 
-def _score_amounts(expected: list[dict], analysis: Analysis) -> ListScore:
-    wanted = [(parse_amount(a["amount"]), a["category"]) for a in expected]
-    given = [(parse_amount(a.amount), a.category) for a in analysis.fields.amounts]
+def _distinct_expected_amounts(expected: list[dict]) -> list[tuple]:
+    return list(dict.fromkeys((parse_amount(a["amount"]), a["category"]) for a in expected))
+
+
+def _score_amounts(expected: list[dict], analysis: Analysis) -> tuple[ListScore, ListScore]:
+    """(all amounts, key amounts to pay or receive)."""
+    wanted = _distinct_expected_amounts(expected)
+    given = list(dict.fromkeys((parse_amount(a.amount), a.category) for a in analysis.fields.amounts))
     score = ListScore(expected=len(wanted), predicted=len(given))
     unused = list(given)
     for value, category in wanted:
@@ -121,7 +133,11 @@ def _score_amounts(expected: list[dict], analysis: Analysis) -> ListScore:
             score.found += 1
             score.detail_total += 1
             score.detail_right += match[1] == category
-    return score
+
+    key_wanted = [w for w in wanted if w[1] in KEY_CATEGORIES]
+    key_given = [g for g in given if g[1] in KEY_CATEGORIES]
+    key = ListScore(found=sum(w in key_given for w in key_wanted), expected=len(key_wanted), predicted=len(key_given))
+    return score, key
 
 
 def _score_deadlines(expected: list[dict], analysis: Analysis) -> ListScore:
@@ -157,11 +173,13 @@ def compare(letter: str, expected: dict, analysis: Analysis) -> LetterScore:
     quotes: dict[str, int] = {}
     for ev in analysis.evidence:
         quotes[ev.status] = quotes.get(ev.status, 0) + 1
+    amounts, key_amounts = _score_amounts(expected.get("amounts") or [], analysis)
     return LetterScore(
         letter=letter,
         single=single,
         references=_score_references(expected.get("references") or [], analysis),
-        amounts=_score_amounts(expected.get("amounts") or [], analysis),
+        amounts=amounts,
+        key_amounts=key_amounts,
         deadlines=_score_deadlines(expected.get("deadlines") or [], analysis),
         quotes=quotes,
         seconds=round(sum(analysis.seconds.values()), 1),
@@ -170,11 +188,13 @@ def compare(letter: str, expected: dict, analysis: Analysis) -> LetterScore:
 
 def failed(letter: str, expected: dict) -> LetterScore:
     """Score for a letter the tool could not answer: everything counts as wrong, nothing as skipped."""
+    amounts = _distinct_expected_amounts(expected.get("amounts") or [])
     return LetterScore(
         letter=letter,
         single={name: False for name in SINGLE_FIELDS},
         references=ListScore(expected=len([r for r in expected.get("references") or [] if not is_iban(r.get("label"), r["value"])])),
-        amounts=ListScore(expected=len(expected.get("amounts") or [])),
+        amounts=ListScore(expected=len(amounts)),
+        key_amounts=ListScore(expected=len([a for a in amounts if a[1] in KEY_CATEGORIES])),
         deadlines=ListScore(expected=len(expected.get("deadlines") or [])),
         failed=True,
     )
@@ -198,6 +218,7 @@ def letter_line(score: LetterScore) -> str:
         f"references {score.references.found}/{score.references.expected} (tool gave {score.references.predicted}) | "
         f"amounts {score.amounts.found}/{score.amounts.expected} (tool gave {score.amounts.predicted}, "
         f"category right {score.amounts.detail_right}/{score.amounts.detail_total}) | "
+        f"pay/receive {score.key_amounts.found}/{score.key_amounts.expected} (tool gave {score.key_amounts.predicted}) | "
         f"deadlines {score.deadlines.found}/{score.deadlines.expected} (tool gave {score.deadlines.predicted}) | "
         f"quotes found {found}/{sum(score.quotes.values())} | {score.seconds:.0f} s"
     )
@@ -208,7 +229,7 @@ def summarize(scores: list[LetterScore]) -> dict:
     summary: dict = {"letters": len(scores), "failed": sum(s.failed for s in scores)}
     for name in SINGLE_FIELDS:
         summary[name] = {"right": sum(s.single[name] for s in scores), "total": len(scores)}
-    for name in ("references", "amounts", "deadlines"):
+    for name in LIST_FIELDS:
         parts = [getattr(s, name) for s in scores]
         summary[name] = {key: sum(getattr(p, key) for p in parts) for key in ("found", "expected", "predicted", "detail_right", "detail_total")}
     summary["quotes"] = {status: sum(s.quotes.get(status, 0) for s in scores) for status in ("exact", "close", "not found")}
@@ -221,9 +242,11 @@ def summary_table(summary: dict) -> str:
     labels = {"letter_type": "Letter type", "sender_kind": "Sender kind", "sender": "Sender", "letter_date": "Letter date", "action_needed": "Action needed"}
     for name, label in labels.items():
         lines.append(f"{label:16} {ratio(summary[name]['right'], summary[name]['total'])}")
-    for name, detail in (("references", None), ("amounts", "category right"), ("deadlines", "start right")):
+    list_labels = {"references": ("References", None), "amounts": ("Amounts", "category right"),
+                   "key_amounts": ("Pay/receive", None), "deadlines": ("Deadlines", "start right")}
+    for name, (label, detail) in list_labels.items():
         s = summary[name]
-        line = f"{name.capitalize():16} found {ratio(s['found'], s['expected'])}, correct of the tool's {ratio(s['found'], s['predicted'])}"
+        line = f"{label:16} found {ratio(s['found'], s['expected'])}, correct of the tool's {ratio(s['found'], s['predicted'])}"
         if detail:
             line += f", {detail} {ratio(s['detail_right'], s['detail_total'])}"
         lines.append(line)

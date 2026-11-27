@@ -58,11 +58,22 @@ def quotes(fields: LetterFields) -> Iterator[tuple[str, str]]:
         yield f"actions[{i}]", item.quote
 
 
+def drop_unusable_deadlines(fields: LetterFields) -> LetterFields:
+    """Drop "deadlines" that are a time span without a number or unit.
+
+    On the build letters the model sometimes returned such spans for wording
+    that is not a deadline at all. No date can be worked out from them, so
+    they would only confuse the user.
+    """
+    usable = [d for d in fields.deadlines if d.kind == "fixed_date" or (d.count and d.unit)]
+    return fields.model_copy(update={"deadlines": usable})
+
+
 def analyze_letter(paths: Sequence[Path], model: str = LLM_MODEL) -> Analysis:
     started = time.perf_counter()
     document = read_letter(paths)
     read_done = time.perf_counter()
-    fields = extract_fields(document.text, model)
+    fields = drop_unusable_deadlines(extract_fields(document.text, model))
     extract_done = time.perf_counter()
 
     finder = QuoteFinder(document)
