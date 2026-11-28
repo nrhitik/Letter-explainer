@@ -84,6 +84,25 @@ def test_the_users_receipt_date_wins():
     assert result.safe == D(2026, 12, 10)
 
 
+def test_a_span_from_the_letter_date_ignores_the_receipt_date():
+    # "within 2 weeks of the date of this letter": receiving it later changes nothing
+    result = calculate(relative(2, "weeks", "letter_date"), FRI_20_NOV_2026, "public_body", "TH", received_on=D(2026, 11, 26))
+    assert result.due == D(2026, 12, 4)
+    assert result.safe == D(2026, 12, 4)
+
+
+def test_unclear_start_with_a_receipt_date_gives_both_dates():
+    result = calculate(relative(2, "weeks", "unclear"), FRI_20_NOV_2026, "public_body", "TH", received_on=D(2026, 11, 26))
+    assert result.due == D(2026, 12, 10)  # from the day it was received
+    assert result.safe == D(2026, 12, 4)  # from the letter date
+    assert any("does not say" in step for step in result.steps)
+
+
+def test_a_span_from_an_unrecognised_letter_date_is_not_guessed():
+    result = calculate(relative(2, "weeks", "letter_date"), None, "company", "TH", received_on=D(2026, 11, 26))
+    assert result.due is None and "letter's date" in result.problem
+
+
 # --- problems --------------------------------------------------------------------
 
 

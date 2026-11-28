@@ -19,6 +19,11 @@ Besides that estimate ("due"), it gives a "safe" date that relies on none of
 the generous rules: counted from the letter date, without the 4 extra days and
 without moving off weekends. Acting by the safe date is always early enough.
 
+The date the user received the letter, if they give it, is used only for a
+span that starts on receipt (then both dates count from it) or whose start the
+letter does not say (then only "due" counts from it). A span "from the date of
+this letter" always counts from the letter date.
+
 This is a calculation aid, not legal advice.
 """
 
@@ -120,23 +125,41 @@ def calculate(
         return DeadlineResult(None, None, steps, "The letter gives no clear time span.")
     span = f"{deadline.count} {deadline.unit if deadline.count != 1 else deadline.unit.rstrip('s')}"
 
-    if received_on is not None:
-        start = safe_start = received_on
-        steps.append(f"You received the letter on {show(received_on)}.")
-    elif letter_date is None:
-        return DeadlineResult(None, None, steps, "The letter date is unknown. Enter the date you received the letter.")
-    elif deadline.starts_from == "receipt" and sender_kind == "public_body":
-        start = letter_date + dt.timedelta(days=ASSUMED_RECEIPT_DAYS)
-        safe_start = letter_date
-        steps.append(
-            f"The letter is dated {show(letter_date)}. Official letters sent by post count as received on the "
-            f"4th day after posting (§ 37 SGB X, § 41 VwVfG, § 122 AO): {show(start)}."
-        )
-    else:
+    # Where the span starts. The date the user received the letter is used only
+    # where the span can start then: never for a span "from the date of the letter".
+    if deadline.starts_from == "letter_date":
+        if letter_date is None:
+            return DeadlineResult(None, None, steps, "The time span starts from the letter's date, which was not recognised. Check the date on the letter.")
         start = safe_start = letter_date
-        if deadline.starts_from == "receipt":
-            steps.append(f"The deadline starts when you received the letter. Without that date, we count from the letter date, {show(letter_date)}; enter your receipt date for a more exact result.")
+        steps.append(f"The {span} start from the letter date, {show(letter_date)}.")
+    elif deadline.starts_from == "receipt":
+        if received_on is not None:
+            start = safe_start = received_on
+            steps.append(f"You received the letter on {show(received_on)}.")
+        elif letter_date is None:
+            return DeadlineResult(None, None, steps, "The letter date is unknown. Enter the date you received the letter.")
+        elif sender_kind == "public_body":
+            start = letter_date + dt.timedelta(days=ASSUMED_RECEIPT_DAYS)
+            safe_start = letter_date
+            steps.append(
+                f"The letter is dated {show(letter_date)}. Official letters sent by post count as received on the "
+                f"4th day after posting (§ 37 SGB X, § 41 VwVfG, § 122 AO): {show(start)}."
+            )
         else:
+            start = safe_start = letter_date
+            steps.append(f"The deadline starts when you received the letter. Without that date, we count from the letter date, {show(letter_date)}; enter your receipt date for a more exact result.")
+    else:  # the letter does not say
+        if received_on is not None and letter_date is not None:
+            start, safe_start = received_on, letter_date
+            steps.append(f"The letter does not say when the {span} start. We count from the day you received it, {show(received_on)}; "
+                         f"counting from the letter date, {show(letter_date)}, gives the safe date.")
+        elif received_on is not None:
+            start = safe_start = received_on
+            steps.append(f"The letter does not say when the {span} start, and its date was not recognised, so we count from the day you received it, {show(received_on)}.")
+        elif letter_date is None:
+            return DeadlineResult(None, None, steps, "The letter date is unknown. Enter the date you received the letter.")
+        else:
+            start = safe_start = letter_date
             steps.append(f"The letter does not say when the {span} start, so to be safe we count from the letter date, {show(letter_date)}.")
 
     end = add_period(start, deadline.count, deadline.unit)
@@ -144,7 +167,7 @@ def calculate(
     due, reasons = next_working_day(end, state)
     if reasons:
         steps.append(f"{'; '.join(reasons)} in {STATES[state]}, so it moves to {show(due)} (§ 193 BGB).")
-    safe = add_period(safe_start, deadline.count, deadline.unit)
+    safe = min(add_period(safe_start, deadline.count, deadline.unit), due)  # never later than the estimate
     if safe < due:
         steps.append(f"To be on the safe side, act by {show(safe)}.")
     return DeadlineResult(due, safe, steps)
