@@ -1,1 +1,228 @@
-# Letter-explainer
+# Letter Explainer
+
+Official German letters from a health insurer, a bank or the Beitragsservice are hard to read, even for people who speak some German. Letter Explainer reads a photo or PDF of such a letter and tells you, in plain English:
+
+- **what the letter is about**, in a few sentences
+- **what you have to do**, and whether you have to do anything at all
+- **deadlines**, worked out as real calendar dates with the German rules, step by step
+- **amounts**: what you pay, what you receive, what only applies if something happens, and what is only information
+- **reference numbers** to quote when you reply or pay, with an IBAN checksum check
+- **how urgent it is**, including whether it is a payment reminder or an enforcement letter
+
+Every fact comes with the exact words from the letter it was taken from, **highlighted on the original page**, so you can check it yourself instead of trusting the tool.
+
+**Everything runs on your own computer.** The letter is never uploaded anywhere: the text recognition (Tesseract) and the language model (Gemma 3 through Ollama) both run locally.
+
+> This tool explains what a letter says. It is not legal advice and it can make mistakes. Check every fact against the highlighted original.
+
+## How it works
+
+```
+photo or PDF
+  │
+  ├─ 1. Load        PDF with a text layer: use that text. Scan or photo: an image.
+  ├─ 2. Clean up    find the page in the photo, flatten it, remove shadows,
+  │                 turn it upright and straighten it (OpenCV)
+  ├─ 3. Read        Tesseract OCR (German), keeping every word's position on the page
+  ├─ 4. Extract     gemma3:4b via Ollama answers in JSON that must follow a fixed
+  │                 schema. Every fact carries a quote: the exact words from the letter
+  ├─ 5. Verify      each quote is looked up in the OCR text (exact, then fuzzy) and
+  │                 highlighted on the page; a quote that is not found is flagged
+  ├─ 6. Calculate   plain code, not the model: deadline dates, IBAN checksums,
+  │                 reminder detection, urgency
+  └─ 7. Show        a local Streamlit page
+```
+
+A few design decisions:
+
+- **The model never calculates.** It only reports what the letter says ("within two weeks of receipt"). The deadline calculator turns that into a date in plain code and shows each step: the 4-day rule for official letters sent by post (§ 37 SGB X, § 41 VwVfG, § 122 AO, since 2025), counting under §§ 187, 188 BGB, and moving off weekends and the public holidays of your state (§ 193 BGB, § 26 SGB X). That is why the app asks for your Bundesland.
+- **Two dates per deadline.** "Due" is the estimate with all the rules applied. "Safe" relies on none of the generous rules (no extra days for posting, no moving off weekends). Acting by the safe date is always early enough.
+- **Quotes before facts.** In the JSON schema the quote comes before the value, so the model finds the passage first and then states the fact. The quote is what makes each fact checkable.
+- **Plain code where plain code is enough.** Payment reminders and enforcement letters are recognised by keywords (Mahnung, Vollstreckung, Pfändung, …), and IBANs by their checksum, not by the model.
+- **Limits on list length.** The schema caps how many amounts, deadlines and actions the model may list, and Ollama enforces the cap while the model writes. Without it, one real letter made the model repeat "actions" about 119 times until its answer was cut off.
+
+## Install
+
+Tested on Windows 11 with Python 3.13 and an 8 GB laptop GPU (RTX 5070). Other systems should work, but have not been tried.
+
+1. **Tesseract OCR with German.** On Windows, for example with the [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract/wiki); tick *German* during installation. The tool finds Tesseract on the PATH or in `C:\Program Files\Tesseract-OCR\`; anywhere else, set `LETTER_EXPLAINER_TESSERACT` to the full path of `tesseract.exe`.
+2. **Ollama** from [ollama.com](https://ollama.com), then download the model (about 3.3 GB):
+   ```
+   ollama pull gemma3:4b
+   ```
+3. **The project:**
+   ```
+   git clone https://github.com/nrhitik/Letter-explainer.git
+   cd Letter-explainer
+   python -m venv .venv
+   .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+
+## Use
+
+```
+python -m streamlit run app.py
+```
+
+Your browser opens the app at `http://localhost:8501`. Choose your Bundesland, optionally enter the date you received the letter, and upload the letter's pages (photos or a PDF; several photos are read as pages in file-name order). A letter takes about 15 to 30 seconds.
+
+The app only listens on your own computer (`localhost`) and Streamlit's usage statistics are turned off (see `.streamlit/config.toml`).
+
+From the command line, for a folder with one letter's pages:
+
+```
+python -m scripts.explain path\to\letter --state BE --received 2026-11-24
+```
+
+To try another Ollama model, set `LETTER_EXPLAINER_MODEL` (for example `gemma3:12b`), or pick it under *Advanced* in the app.
+
+## How accurate is it?
+
+### The letters
+
+27 real letters (mostly from a statutory health insurer and banks, plus the Rundfunkbeitrag), 59 pages, almost all phone photos and a few PDFs. They are private and not part of this repository. The correct answer for each letter was written by hand in a YAML file.
+
+The letters were split once, at random, before any measuring:
+
+- **7 build letters** used while developing: every change to the prompt or the code was measured on these
+- **20 test letters** kept aside for one final measurement, once the tool is finished. Every run on them is logged, so it is clear how often they were used.
+
+### Results on the 7 build letters
+
+| | gemma3:4b (used) | gemma3:12b |
+|---|---|---|
+| Letter type | 7/7 | 7/7 |
+| Sender kind (public body or company) | 7/7 | 7/7 |
+| Sender | 6/7 | 5/7 |
+| Letter date | 6/7 | 7/7 |
+| Action needed or not | 7/7 | 5/7 |
+| Reference numbers found | 10/12 | 5/12 |
+| Amounts found | 10/12 | 6/12 |
+| Amount category right | 9/10 | 4/6 |
+| Money to pay or receive found | 3/3 | 2/3 |
+| Pay or receive amounts that are real | 3 of 5 | 2 of 5 |
+| Deadlines found | 6/6 | 3/6 |
+| Deadlines that are real | 6 of 7 | 3 of 3 |
+| Quotes found in the letter | 74/75 | 63/64 |
+| Time per letter | 15 s | 59 s |
+
+"Found" counts how many of the correct items the tool gave. "Real" counts how many of the tool's own items are correct. IBANs are left out of the reference numbers, because the checksum checks them separately.
+
+The bigger model missed more of what is in the letter and was four times slower, so the tool uses `gemma3:4b`.
+
+Please read these numbers with care:
+
+- **7 letters is very few.** One letter more or less right moves a score a lot.
+- **The build answers favour the tool.** To save time, the answer files for the build letters were started from the tool's own draft and then corrected by hand. The 20 test letters are answered from scratch.
+- **The answer files had mistakes too.** Three deadlines in the build answer files were not in the letters at all. They were found by checking the misses and removed, and the scores above use the corrected files.
+- **The model is not perfectly repeatable.** Even with temperature 0 and a fixed seed, asking again can give a slightly different answer. The final measurement therefore runs the test letters 3 times and reports the average and the range.
+- **The image cleanup was tuned with all 27 letters**, using only the OCR confidence numbers, never the letter content or the answers.
+
+### Results on the 20 test letters
+
+*Not measured yet.*
+
+### OCR: what each cleanup step adds
+
+Measured on images generated from the 3 made-up letters: rendered as a page, then tilted, shadowed, photographed at an angle, turned sideways and so on, by code (`scripts/make_test_images.py`). The OCR text is compared with the typed original.
+
+| Image | No cleanup | Full cleanup | Full cleanup without the step that fixes it |
+|---|---|---|---|
+| Clean page | 0.4 % | 0.4 % | |
+| Low quality | 0.4 % | 0.4 % | |
+| Tilted | 0.9 %, 14/18 | 0.4 %, 18/18 | without straightening: 0.9 %, 14/18 |
+| Phone photo at an angle | 13.3 %, 17/18 | 0.4 %, 18/18 | without flattening: 0.6 % |
+| Shadow | 8.4 % | 0.4 % | without shadow removal: 8.4 % |
+| Photo with a shadow | 17.7 %, 17/18 | 0.3 %, 18/18 | without shadow removal: 9.1 % |
+| Sideways | 90.8 %, 0/18 | 0.4 %, 18/18 | without turning upright: 90.8 %, 0/18 |
+| Scanned PDF | 0.4 % | 0.4 % | |
+| PDF with a text layer | 0.0 % (no OCR needed) | | |
+
+The percentage is the character error rate: the share of characters read wrong. "14/18" means 14 of the 18 key facts (amounts, dates, reference numbers) were read exactly, character for character; where no number is shown, all 18 were. Enlarging small images made no difference on these images. Cleanup costs time: 1.7 s per page instead of 0.9 s.
+
+Generated images are easier than real photos. On the 27 real letters, Tesseract's own average confidence after cleanup is 86.6 out of 100.
+
+### What did not work
+
+Measuring every change also showed what to throw away:
+
+- A third page detector (looking for the brightest area) found the wrong "page" on 11 of 12 real pages it was used on. Removing it raised the average OCR confidence on the real letters from 84.2 to 86.6 and found 14 % more words.
+- Telling the model to "list each reference, amount, deadline and action only once" made it find fewer reference numbers (only 5 of 10), so it was removed.
+- A second, focused question to the model about each amount marked "pay" or "receive". On the made-up letters it removed every false "pay". On the real build letters it turned a real payment into "information" (asked as yes/no) or mixed up "pay" and "receive" (asked as a choice of the four categories). Missing a real payment is worse than a false alarm, so it was left out.
+
+### Known limitations
+
+- **Some amounts are marked "pay" when they are only information**: 2 of the 5 "pay" amounts on the build letters, and 3 of 4 on the made-up letters, which contain such traps on purpose. Every real payment was found. Check the highlighted quote before you pay anything.
+- **Where a time span starts is often wrong**: from receiving the letter, or from its date. On the build letters it was right for only 1 of 2. If you don't enter the date you received the letter, the "safe" date does not depend on it.
+- Developed with health insurance, bank and Rundfunkbeitrag letters. Other letters (tax office, Ausländerbehörde, landlord) should work, but have not been measured.
+- Very dark, blurry or cut-off photos give poor OCR, and then poor answers.
+
+## Privacy
+
+- Nothing leaves your computer: OCR and the language model run locally, and the app only listens on `localhost`.
+- Uploaded files are written to a temporary folder that is deleted after reading.
+- When the model's answer is unusable, the error message names only the fields and the kind of problem, never letter text, so it is safe to paste into a bug report.
+- The evaluation scripts print only scores and field names, never letter content. The tool's full answers are saved locally in `outputs/`, which git ignores, as is `data/`, where real letters live.
+- All development was done with made-up letters (`samples/`), whose IBANs start with `DE00`, which no real German IBAN does.
+
+## Measure it on your own letters
+
+Put each letter in its own folder under `data/Letter/` (page files in name order) with an `answers.yaml`:
+
+```yaml
+letter_type: broadcasting_fee        # health_insurance | broadcasting_fee | bank | other
+sender: Beitragsservice (Beispiel)   # or a list of acceptable names
+sender_kind: public_body             # public_body | company
+letter_date: 2026-11-20              # YYYY-MM-DD
+references:
+  - label: Beitragsnummer
+    value: "123 456 789"             # in quotes, so YAML keeps it as written
+amounts:
+  - amount: "55,08"
+    category: pay                    # pay | receive | only_if | info
+  - amount: "8,00"
+    category: only_if
+deadlines:
+  - kind: relative                   # fixed_date (with date:) | relative
+    count: 2
+    unit: weeks                      # days | weeks | months
+    starts_from: unclear             # receipt | letter_date | unclear
+action_needed: true
+notes: ""
+```
+
+Then:
+
+```
+python scripts\check_answers.py               # checks every answers.yaml, without showing its content
+python -m scripts.make_split                  # splits the letters into build and test, once
+python -m scripts.evaluate                    # scores the build letters
+python -m scripts.evaluate --samples          # scores the made-up letters
+python -m scripts.evaluate --set test --final --repeat 3   # the final measurement
+```
+
+## Development
+
+```
+python -m pytest
+```
+
+The tests use made-up letters and a stand-in for the model, so they run without Ollama. The OCR tests need Tesseract.
+
+| Folder | What is in it |
+|---|---|
+| `letter_explainer/` | the tool: loading, image cleanup, OCR, extraction, quote matching, checks, deadlines, scoring |
+| `app.py` | the Streamlit app |
+| `scripts/` | command-line tools: explain one letter, evaluate, check answer files, OCR measurements, diagnostics |
+| `samples/` | made-up letters with deliberate traps, and their correct answers |
+| `tests/` | the tests |
+
+## Next
+
+- **v2:** answers backed by official pages (retrieval over sources such as the Beitragsservice and health insurer pages), a neutral reply draft in German, and deadlines as calendar (.ics) files.
+- **v3:** a Telegram bot or a phone-friendly version.
+
+## License
+
+[GNU AGPL-3.0](LICENSE). The tool uses PyMuPDF, which is licensed under the AGPL.

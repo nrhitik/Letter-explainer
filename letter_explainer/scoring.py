@@ -243,14 +243,17 @@ def summarize(scores: list[LetterScore]) -> dict:
     return summary
 
 
+SINGLE_LABELS = {"letter_type": "Letter type", "sender_kind": "Sender kind", "sender": "Sender",
+                 "letter_date": "Letter date", "action_needed": "Action needed"}
+LIST_LABELS = {"references": ("References", None), "amounts": ("Amounts", "category right"),
+               "key_amounts": ("Pay/receive", None), "deadlines": ("Deadlines", "start right")}
+
+
 def summary_table(summary: dict) -> str:
     lines = [f"Letters scored: {summary['letters']} (no answer from the tool: {summary['failed']})", ""]
-    labels = {"letter_type": "Letter type", "sender_kind": "Sender kind", "sender": "Sender", "letter_date": "Letter date", "action_needed": "Action needed"}
-    for name, label in labels.items():
+    for name, label in SINGLE_LABELS.items():
         lines.append(f"{label:16} {ratio(summary[name]['right'], summary[name]['total'])}")
-    list_labels = {"references": ("References", None), "amounts": ("Amounts", "category right"),
-                   "key_amounts": ("Pay/receive", None), "deadlines": ("Deadlines", "start right")}
-    for name, (label, detail) in list_labels.items():
+    for name, (label, detail) in LIST_LABELS.items():
         s = summary[name]
         line = f"{label:16} found {ratio(s['found'], s['expected'])}, correct of the tool's {ratio(s['found'], s['predicted'])}"
         if detail:
@@ -260,4 +263,41 @@ def summary_table(summary: dict) -> str:
     total = sum(q.values())
     lines.append(f"{'Quotes':16} in the letter {ratio(q['exact'] + q['close'], total)} (exact {q['exact']}, close {q['close']}, not found {q['not found']})")
     lines.append(f"{'Time':16} {summary['seconds_per_letter']} s per letter")
+    return "\n".join(lines)
+
+
+# --- several runs over the same letters ------------------------------------------------
+#
+# The model does not always give the same answer, even with temperature 0 and a
+# fixed seed, so one run can be a little lucky or unlucky. Running the same
+# letters several times shows how much the scores move.
+
+
+def scores(summary: dict) -> dict[str, tuple[int, int]]:
+    """Every score in a summary as (part, whole), e.g. 'References found': (10, 12)."""
+    result = {label: (summary[name]["right"], summary[name]["total"]) for name, label in SINGLE_LABELS.items()}
+    for name, (label, detail) in LIST_LABELS.items():
+        s = summary[name]
+        result[f"{label} found"] = (s["found"], s["expected"])
+        result[f"{label} correct of the tool's"] = (s["found"], s["predicted"])
+        if detail:
+            result[f"{label} {detail}"] = (s["detail_right"], s["detail_total"])
+    q = summary["quotes"]
+    result["Quotes in the letter"] = (q["exact"] + q["close"], sum(q.values()))
+    return result
+
+
+def spread_table(summaries: list[dict]) -> str:
+    """Each score over several runs: average (lowest-highest)."""
+    lines = [f"{len(summaries)} runs over the same {summaries[0]['letters']} letters: average (lowest-highest)", ""]
+    per_run = [scores(s) for s in summaries]
+    for name in per_run[0]:
+        shares = [part / whole for part, whole in (run[name] for run in per_run) if whole]
+        if shares:
+            lines.append(f"{name:36} {sum(shares) / len(shares):4.0%} ({min(shares):.0%}-{max(shares):.0%})")
+        else:
+            lines.append(f"{name:36} n/a")
+    seconds = [s["seconds_per_letter"] for s in summaries if s["seconds_per_letter"] is not None]
+    if seconds:
+        lines.append(f"{'Time per letter':36} {sum(seconds) / len(seconds):.1f} s ({min(seconds):.1f}-{max(seconds):.1f})")
     return "\n".join(lines)

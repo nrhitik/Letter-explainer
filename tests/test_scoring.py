@@ -77,6 +77,15 @@ def test_wrong_single_fields_are_named():
     assert "wrong: letter_type, letter_date" in line
 
 
+def test_several_runs_show_average_lowest_and_highest():
+    good = scoring.summarize([scoring.compare("X", EXPECTED, make_analysis())])
+    bad = scoring.summarize([scoring.failed("X", EXPECTED)])
+    table = scoring.spread_table([good, bad])
+    assert "2 runs over the same 1 letters" in table
+    assert "Letter type" in table and "50% (0%-100%)" in table  # right in one run, wrong in the other
+    assert "Pay/receive correct of the tool's" in table
+
+
 def test_a_failed_letter_counts_as_all_wrong():
     summary = scoring.summarize([scoring.failed("X", EXPECTED), scoring.compare("Y", EXPECTED, make_analysis())])
     assert summary["failed"] == 1
