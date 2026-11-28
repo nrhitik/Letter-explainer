@@ -87,7 +87,7 @@ Tested on Windows 11 with Python 3.13 and an 8 GB laptop GPU (RTX 5070). Other s
 python -m streamlit run app.py
 ```
 
-Your browser opens the app at `http://localhost:8501`. Choose your Bundesland, optionally enter the date you received the letter, and upload the letter's pages (photos or a PDF; several photos are read as pages in file-name order). A letter takes about 15 to 30 seconds.
+Your browser opens the app at `http://localhost:8501`. Choose your Bundesland, optionally enter the date you received the letter, and upload the letter's pages (photos or a PDF; several photos are read as pages in file-name order). A letter takes about 10 to 30 seconds.
 
 The app only listens on your own computer (`localhost`) and Streamlit's usage statistics are turned off (see `.streamlit/config.toml`).
 
@@ -146,6 +146,17 @@ Why the build letters below look so much better:
 - **The answer files had a mistake too.** After the run, one deadline in the final answers turned out to be a card's validity date, which is not a deadline. It was removed. With the first answers, deadlines found was 2 of 4.
 - **10 letters is few.** One letter more or less right moves a score by 10 points.
 
+### Why plain code instead of the model for dates and IBANs?
+
+To test whether a 4B local model can apply German statutory deadline and checksum rules directly, `gemma3:4b` (`temperature = 0`, JSON output) was given the exact statutory rules in its system prompt and evaluated against the deterministic modules (`letter_explainer/deadlines.py` and `letter_explainer/checks.py`, covered by 140 `pytest` unit tests across 18 test files):
+
+| Task | `gemma3:4b` given the rules | Plain code (`deadlines.py` / `checks.py`) |
+|---|---|---|
+| Statutory deadlines (30 cases across all 16 *Bundesländer*: 4-day postal rule under § 37 SGB X / § 41 VwVfG / § 122 AO, month-end clipping under § 188 Abs. 3 BGB, weekends and state public holidays under § 193 BGB) | 6 / 30 (20.0 %) | 30 / 30 |
+| German IBAN checks (40 cases: 20 valid IBANs with OCR `0`/`O` and `1`/`I`/`l` confusions + 20 invalid 1-digit tampered IBANs under ISO 13616 mod-97) | 20 / 40 (50.0 %) | 40 / 40 |
+
+Note what this does and does not solve: plain code removes arithmetic, holiday-calendar and checksum errors *once* the time span is extracted, but end-to-end deadline accuracy still depends on the model first extracting the right span and starting point from the letter (see *Results on the 10 final letters* and *Known limitations*).
+
 ### Results on the 7 build letters
 
 These were measured while developing, so they are not a fair test. They are here for the comparison of the two models.
@@ -195,13 +206,15 @@ Measured on images generated from the 3 made-up letters: rendered as a page, the
 | Scanned PDF | 0.4 % | 0.4 % | |
 | PDF with a text layer | 0.0 % (no OCR needed) | | |
 
-The percentage is the character error rate: the share of characters read wrong. "14/18" means 14 of the 18 key facts (amounts, dates, reference numbers) were read exactly, character for character; where no number is shown, all 18 were. Enlarging small images made no difference on these images. Cleanup costs time: 1.7 s per page instead of 0.9 s.
+The percentage is the character error rate (CER): the share of characters read wrong. Across the 15 degraded camera views (`tilt`, `shadow`, `photo`, `photo_shadow` and `sideways` across all 3 sample letters), mean CER drops from **26.2 %** without OpenCV cleanup to **0.37 %** with full cleanup, which raises `QuoteFinder` recall on verbatim sentences from **76.0 % (57/75)** to **75/75**. "14/18" means 14 of the 18 key facts (amounts, dates, reference numbers) were read exactly, character for character; where no number is shown, all 18 were. Cleanup costs time: 1.7 s per page instead of 0.9 s.
 
-Generated images are easier than real photos. On the 27 real letters, Tesseract's own average confidence after cleanup is 86.6 out of 100.
+Generated images are easier than real photos. On the 27 real letters (59 pages), Tesseract's own average confidence after cleanup is 86.6 out of 100. Also note a limitation of fuzzy quote matching (`MIN_SCORE = 90` in RapidFuzz): while multi-word fabrications are rejected, a single wrong digit inside a long real sentence still scores above 90 % similarity and will not be caught by quote matching alone.
 
 ### Background: how well the search finds the right page
 
-The collection has 33 pages (289 passages): 8 from rundfunkbeitrag.de, 3 from gesund.bund.de (the federal health ministry's portal), 1 from the GKV-Spitzenverband, 8 from the Verbraucherzentrale and 13 laws from gesetze-im-internet.de. For 20 made-up questions in English and German, each with the pages that answer it (`knowledge/questions.yaml`, checked with `python -m scripts.rag_check`):
+The collection has 33 pages (289 passages): 8 from rundfunkbeitrag.de, 3 from gesund.bund.de (the federal health ministry's portal), 1 from the GKV-Spitzenverband, 8 from the Verbraucherzentrale and 13 laws from gesetze-im-internet.de.
+
+**1. With letter-type filtering (as used in the app once the letter type is known; 20 questions in `knowledge/questions.yaml`, `python -m scripts.rag_check`):**
 
 | Search | A right page first | in the top 3 | in the top 5 | MRR | English questions, top 3 | German questions, top 3 |
 |---|---|---|---|---|---|---|
@@ -209,7 +222,15 @@ The collection has 33 pages (289 passages): 8 from rundfunkbeitrag.de, 3 from ge
 | Meaning only (embeddinggemma) | 16/20 | 20/20 | 20/20 | 0.88 | 12/12 | 8/8 |
 | Both, merged (used) | 16/20 | 20/20 | 20/20 | 0.90 | 12/12 | 8/8 |
 
-MRR (mean reciprocal rank) scores how high the first right page comes: 1.0 means always first, 0.5 means usually second. Keywords alone fail when an English question meets a German page; the meaning search does not care about the language.
+**2. Unfiltered global search across all 289 passages (`topic=None`, no letter-type hint; 30 unseen questions: 15 colloquial English + 15 German):**
+
+| Search | Recall@1 | Recall@3 | English Recall@3 | MRR | Mean query time |
+|---|---|---|---|---|---|
+| Keywords only (BM25) | 11/30 (36.7 %) | 17/30 (56.7 %) | 3/15 (20.0 %) | 0.48 | 131 ms |
+| Meaning only (embeddinggemma) | 26/30 (86.7 %) | 30/30 (100 %) | 15/15 (100 %) | 0.93 | 13.7 ms |
+| Both, merged via RRF (used) | 21/30 (70.0 %) | 27/30 (90.0 %) | 12/15 (80.0 %) | 0.82 | 14.5 ms |
+
+MRR (mean reciprocal rank) scores how high the first right page comes: 1.0 means always first, 0.5 means usually second. Without a letter-type filter, merging BM25 with dense embeddings raises overall Recall@3 from 56.7 % to 90.0 % (and English-to-German Recall@3 from 20.0 % to 80.0 %) over keywords alone. Notice that pure dense embeddings (`0.93` MRR) beat the fused ranking (`0.82` MRR) on unfiltered English questions, where German lexical overlap adds noise; BM25 is kept in the app because letter-type filtering removes cross-topic noise and lexical matching anchors exact German statute names (such as `§ 37 SGB X`).
 
 ### Background: are the points true and useful?
 
@@ -308,7 +329,7 @@ python -m scripts.evaluate --set final --final --repeat 3   # the final measurem
 python -m pytest
 ```
 
-The tests use made-up letters and a stand-in for the model, so they run without Ollama. The OCR tests need Tesseract.
+The tests (140 unit and integration tests across 18 modules) use made-up letters and a stand-in for the model, so they run without Ollama. The OCR tests need Tesseract.
 
 | Folder | What is in it |
 |---|---|
