@@ -41,8 +41,11 @@ def extract_fields(letter_text: str, model: str = LLM_MODEL) -> LetterFields:
     return ask(model, SYSTEM_PROMPT, f"Letter:\n\n{letter_text}", LetterFields)
 
 
-def ask(model: str, system: str, user_message: str, answer_type: type[Answer]) -> Answer:
-    """One question to the local model. The answer must fit `answer_type` (a Pydantic model)."""
+def ask(model: str, system: str, user_message: str, answer_type: type[Answer], options: dict | None = None) -> Answer:
+    """One question to the local model. The answer must fit `answer_type` (a Pydantic model).
+
+    options: extra Ollama settings for this question only, e.g. a repeat penalty.
+    """
     try:
         response = ollama.chat(
             model=model,
@@ -51,7 +54,7 @@ def ask(model: str, system: str, user_message: str, answer_type: type[Answer]) -
                 {"role": "user", "content": user_message},
             ],
             format=answer_type.model_json_schema(),  # Ollama forces the output to follow this JSON schema
-            options={**OPTIONS, "num_ctx": context_size(len(system) + len(user_message))},
+            options={**OPTIONS, "num_ctx": context_size(len(system) + len(user_message)), **(options or {})},
         )
     except ConnectionError as exc:
         raise ExtractionError("Cannot reach Ollama. Is the Ollama app running?") from exc

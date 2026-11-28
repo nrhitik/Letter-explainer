@@ -15,3 +15,8 @@ outputs/
 
 # Made-up test images: recreate with  python -m scripts.make_test_images
 samples/generated/
+
+# Downloaded background pages (their texts belong to the publishers) and the search
+# index built from them: recreate with  python -m scripts.fetch_sources  and  python -m scripts.build_index
+knowledge/pages/
+knowledge/index/

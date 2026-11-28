@@ -1,0 +1,64 @@
+# Made-up questions for measuring the search (scripts/rag_check.py): each with the
+# letter type it would come from and the pages that answer it. Written by hand while
+# knowing the pages, so this is a sanity check of the search, not a fair test.
+
+- question: Was passiert, wenn ich den Rundfunkbeitrag nicht bezahle?
+  topic: broadcasting_fee
+  pages: [rb-zahlung, rb-vollstreckung]
+- question: How high is the late payment surcharge on the broadcasting fee?
+  topic: broadcasting_fee
+  pages: [rb-zahlung, rb-vollstreckung]
+- question: Can I be exempted from the broadcasting fee if I receive Bürgergeld?
+  topic: broadcasting_fee
+  pages: [rb-befreiung-experte, rb-befreiung-antrag, rb-leichte-sprache]
+- question: Ich habe keinen Fernseher. Muss ich trotzdem zahlen?
+  topic: broadcasting_fee
+  pages: [rb-kuendigen]
+- question: What do I have to write in the reference field when I transfer the fee?
+  topic: broadcasting_fee
+  pages: [rb-ueberweisung]
+- question: Aufforderung, den Rundfunkbeitrag einmal für den ganzen Zeitraum zu zahlen
+  topic: broadcasting_fee
+  pages: [rb-einmalzahlung]
+- question: Kann ich eine Lastschrift zurückbuchen lassen?
+  topic: bank
+  pages: [vz-lastschrift, law-bgb-675x]
+- question: My bank is raising its account fees. Do I have to agree?
+  topic: bank
+  pages: [vz-konto-teurer, vz-bankgebuehren]
+- question: Which fees may a bank charge for a current account?
+  topic: bank
+  pages: [vz-bankgebuehren, vz-girokonto]
+- question: Wie lange habe ich Zeit, gegen einen Bescheid der Krankenkasse Widerspruch einzulegen?
+  topic: health_insurance
+  pages: [vz-widerspruch-krankenkasse, law-sgg-84]
+- question: My health insurer raises its additional contribution. Can I switch to another insurer?
+  topic: health_insurance
+  pages: [gesund-kassenwechsel, gkv-zusatzbeitrag, law-sgb5-175]
+- question: Who can be insured for free through a family member?
+  topic: health_insurance
+  pages: [law-sgb5-10, gesund-krankenversicherung]
+- question: How long is the health insurance card valid?
+  topic: health_insurance
+  pages: [gesund-gesundheitskarte]
+- question: Beiträge als freiwillig versichertes Mitglied nach dem Einkommen
+  topic: health_insurance
+  pages: [vz-freiwillig-versichert]
+- question: Säumniszuschlag, wenn Beiträge zur Krankenkasse zu spät gezahlt werden
+  topic: health_insurance
+  pages: [law-sgb4-24]
+- question: When does an official letter sent by post count as received?
+  topic: health_insurance
+  pages: [law-sgb10-37, law-vwvfg-41, law-ao-122]
+- question: The deadline ends on a Sunday. Does it move to Monday?
+  topic: bank
+  pages: [law-bgb-193, law-sgb10-26]
+- question: Wann endet eine Frist, die nach Wochen bestimmt ist?
+  topic: other
+  pages: [law-bgb-188]
+- question: I received a letter from a debt collection agency. How can I tell if it is legitimate?
+  topic: bank
+  pages: [vz-inkasso]
+- question: Was tun bei einem gerichtlichen Mahnbescheid?
+  topic: other
+  pages: [vz-mahnbescheid]

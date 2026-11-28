@@ -1,0 +1,113 @@
+# Official and consumer-advice pages the tool may cite as background.
+# scripts/fetch_sources.py downloads them once into knowledge/pages/ (git-ignored:
+# the texts belong to their publishers). Only these addresses are requested,
+# never anything from a letter.
+#
+# topic: which letters a page is mainly about (health_insurance, broadcasting_fee,
+# bank, deadlines = the rules behind deadline dates, any = all letters)
+
+- id: rb-zahlung
+  url: https://www.rundfunkbeitrag.de/buergerinnen-und-buerger/informationen/zahlung
+  topic: broadcasting_fee
+- id: rb-vollstreckung
+  url: https://www.rundfunkbeitrag.de/vollstreckung
+  topic: broadcasting_fee
+- id: rb-befreiung-antrag
+  url: https://www.rundfunkbeitrag.de/buergerinnen-und-buerger/formulare/befreiung-oder-ermaessigung-beantragen
+  topic: broadcasting_fee
+- id: rb-befreiung-experte
+  url: https://www.rundfunkbeitrag.de/presse-und-aktuelles/servicethemen/befreiung-ermaessigung
+  topic: broadcasting_fee
+- id: rb-kuendigen
+  url: https://www.rundfunkbeitrag.de/presse-und-aktuelles/servicethemen/hiermit-kuendige-ich-den-rundfunkbeitrag-hier-erfahren-sie-ob-das-moeglich-ist
+  topic: broadcasting_fee
+- id: rb-ueberweisung
+  url: https://www.rundfunkbeitrag.de/presse-und-aktuelles/servicethemen/was-sie-kuenftig-bei-der-ueberweisung-des-rundfunkbeitrags-beachten-muessen
+  topic: broadcasting_fee
+- id: rb-leichte-sprache
+  url: https://www.rundfunkbeitrag.de/der-rundfunkbeitrag/beitragsservice/barrierefreiheit/informationen-in-leichter-sprache
+  topic: broadcasting_fee
+- id: rb-einmalzahlung
+  url: https://www.rundfunkbeitrag.de/einmalzahlungsaufforderung/index_ger.html
+  topic: broadcasting_fee
+
+# Health insurance: gesund.bund.de is the federal health ministry's own portal. (The ministry's
+# main site, bundesgesundheitsministerium.de, does not send its full certificate chain, so
+# Python refuses the connection; its pages are therefore not used.)
+- id: gesund-krankenversicherung
+  url: https://gesund.bund.de/krankenversicherung
+  topic: health_insurance
+- id: gesund-kassenwechsel
+  url: https://gesund.bund.de/krankenkasse-wechseln
+  topic: health_insurance
+- id: gesund-gesundheitskarte
+  url: https://gesund.bund.de/die-elektronische-gesundheitskarte
+  topic: health_insurance
+- id: gkv-zusatzbeitrag
+  url: https://www.gkv-spitzenverband.de/krankenversicherung/kv_grundprinzipien/finanzierung/zusatzbeitragssatz/zusatzbeitragssatz.jsp
+  topic: health_insurance
+
+- id: vz-widerspruch-krankenkasse
+  url: https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/krankenversicherung/widerspruch-bei-der-krankenkasse-und-pflegekasse-einlegen-so-gehts-102986
+  topic: health_insurance
+- id: vz-freiwillig-versichert
+  url: https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/krankenversicherung/freiwillig-versichert-in-der-gesetzlichen-krankenkasse-das-muessen-sie-wissen-83661
+  topic: health_insurance
+- id: vz-lastschrift
+  url: https://www.verbraucherzentrale.de/wissen/geld-versicherungen/sparen-und-anlegen/bezahlen-im-sepalastschriftverfahren-das-sollten-sie-darueber-wissen-16639
+  topic: any
+- id: vz-bankgebuehren
+  url: https://www.verbraucherzentrale.de/wissen/geld-versicherungen/sparen-und-anlegen/bankgebuehren-nicht-alle-gebuehren-beim-girokonto-sind-zulaessig-5185
+  topic: bank
+- id: vz-konto-teurer
+  url: https://www.verbraucherzentrale.de/wissen/geld-versicherungen/sparen-und-anlegen/was-tun-wenn-das-konto-teurer-wird-13252
+  topic: bank
+- id: vz-girokonto
+  url: https://www.verbraucherzentrale.de/wissen/geld-versicherungen/sparen-und-anlegen/girokonto-was-sie-darueber-wissen-sollten-4990
+  topic: bank
+- id: vz-inkasso
+  url: https://www.verbraucherzentrale.de/wissen/geld-versicherungen/kredit-schulden-insolvenz/inkasso-so-erkennen-sie-unserioese-forderungen-10871
+  topic: any
+- id: vz-mahnbescheid
+  url: https://www.verbraucherzentrale.de/wissen/geld-versicherungen/kredit-schulden-insolvenz/gerichtliches-mahnverfahren-was-tun-bei-einem-mahnbescheid-10851
+  topic: any
+
+- id: law-sgb10-37
+  url: https://www.gesetze-im-internet.de/sgb_10/__37.html
+  topic: deadlines
+- id: law-sgb10-26
+  url: https://www.gesetze-im-internet.de/sgb_10/__26.html
+  topic: deadlines
+- id: law-vwvfg-41
+  url: https://www.gesetze-im-internet.de/vwvfg/__41.html
+  topic: deadlines
+- id: law-ao-122
+  url: https://www.gesetze-im-internet.de/ao_1977/__122.html
+  topic: deadlines
+- id: law-bgb-187
+  url: https://www.gesetze-im-internet.de/bgb/__187.html
+  topic: deadlines
+- id: law-bgb-188
+  url: https://www.gesetze-im-internet.de/bgb/__188.html
+  topic: deadlines
+- id: law-bgb-193
+  url: https://www.gesetze-im-internet.de/bgb/__193.html
+  topic: deadlines
+- id: law-sgg-84
+  url: https://www.gesetze-im-internet.de/sgg/__84.html
+  topic: deadlines
+- id: law-vwgo-70
+  url: https://www.gesetze-im-internet.de/vwgo/__70.html
+  topic: deadlines
+- id: law-sgb5-10
+  url: https://www.gesetze-im-internet.de/sgb_5/__10.html
+  topic: health_insurance
+- id: law-sgb5-175
+  url: https://www.gesetze-im-internet.de/sgb_5/__175.html
+  topic: health_insurance
+- id: law-sgb4-24
+  url: https://www.gesetze-im-internet.de/sgb_4/__24.html
+  topic: any
+- id: law-bgb-675x
+  url: https://www.gesetze-im-internet.de/bgb/__675x.html
+  topic: bank

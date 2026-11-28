@@ -87,6 +87,34 @@ def test_a_reply_draft_can_be_written():
     assert any("I have just moved house." in m.value for m in at.markdown)
 
 
+def _results_page_with_stand_in_background():
+    import datetime as dt
+
+    import app
+    from letter_explainer.background import Background, SourcedPoint
+    from letter_explainer.knowledge import Passage
+    from tests.fakes import make_analysis
+
+    passage = Passage("rb#1", "rb", "https://example.org/rb", "Informationen zur Zahlung", "", "…", "broadcasting_fee")
+    point = SourcedPoint("The surcharge is at least 8 euros.", "Der Säumniszuschlag beträgt mindestens 8 Euro.", passage)
+    real = app.knowledge_base, app.background.explain_background
+    app.knowledge_base = lambda: object()
+    app.background.explain_background = lambda analysis, kb, model: Background([point], 0, [])
+    try:
+        app.show_results(make_analysis(), "TH", None, today=dt.date(2026, 11, 27))
+    finally:
+        app.knowledge_base, app.background.explain_background = real
+
+
+def test_background_shows_each_point_with_its_source():
+    at = AppTest.from_function(_results_page_with_stand_in_background, default_timeout=30).run()
+    at = next(b for b in at.button if b.label == "Look up background").click().run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    assert "The surcharge is at least 8 euros." in text and "Der Säumniszuschlag beträgt mindestens 8 Euro." in text
+    assert "[Informationen zur Zahlung](https://example.org/rb)" in text
+
+
 def test_results_ask_for_the_state_before_showing_dates():
     at = AppTest.from_function(_results_page_without_state, default_timeout=30).run()
     assert not at.exception

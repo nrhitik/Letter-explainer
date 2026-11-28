@@ -19,8 +19,9 @@ from pathlib import Path
 import ollama
 import streamlit as st
 
-from letter_explainer import deadlines, ics, render, reply
+from letter_explainer import background, deadlines, ics, render, reply
 from letter_explainer.config import LLM_MODEL
+from letter_explainer.knowledge import KnowledgeBase, KnowledgeError
 from letter_explainer.loading import IMAGE_SUFFIXES, PDF_SUFFIX
 from letter_explainer.pipeline import Analysis, analyze_letter
 
@@ -165,6 +166,42 @@ def show_facts(analysis: Analysis) -> None:
             st.markdown(f"- IBAN: `{iban.iban}`  \n  <small>{check}</small>", unsafe_allow_html=True)
 
 
+@st.cache_resource
+def knowledge_base() -> KnowledgeBase:
+    """The search index over the background pages, loaded once."""
+    return KnowledgeBase.load()
+
+
+def show_background(analysis: Analysis, model: str) -> None:
+    """Related sentences from official pages, each with its source (RAG)."""
+    st.markdown("#### Background from official pages")
+    st.caption("Sentences from a small collection of official and consumer-advice pages, kept on this computer. "
+               "The tool picks them itself, so not every one may apply to your letter. Check the date on the page.")
+    key = reply.draft_key(analysis, "background", model)
+    if st.button("Look up background"):
+        try:
+            kb = knowledge_base()
+        except KnowledgeError as exc:
+            st.info(str(exc))
+            return
+        with st.spinner("Searching the pages on this computer…"):
+            try:
+                result = background.explain_background(analysis, kb, model)
+            except Exception as exc:  # show what went wrong instead of a crash page
+                st.error(str(exc))
+                return
+        st.session_state["background"] = (key, result)
+    stored = st.session_state.get("background")
+    if not stored or stored[0] != key:
+        return
+    result = stored[1]
+    if not result.points:
+        st.write("No page in the collection fits this letter.")
+    for point in result.points:
+        st.markdown(f"- {point.point}  \n  <small>„{point.quote}“ · [{point.passage.title}]({point.passage.url})</small>",
+                    unsafe_allow_html=True)
+
+
 def show_reply(analysis: Analysis, model: str) -> None:
     """A German reply drafted on this computer, with an English translation."""
     f = analysis.fields
@@ -252,6 +289,7 @@ def show_results(
         st.write(f.summary)
         show_facts(analysis)
         show_deadlines(analysis, results)
+        show_background(analysis, model)
         show_reply(analysis, model)
     with right:
         show_letter(analysis)
