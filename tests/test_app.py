@@ -45,6 +45,15 @@ def test_results_show_facts_deadline_urgency_and_warnings():
     assert len(at.get("image")) == 1  # the page with highlights
 
 
+def test_deadlines_can_be_added_to_a_calendar():
+    at = AppTest.from_function(_results_page, default_timeout=30).run()
+    [choice] = at.multiselect
+    assert choice.label == "Deadlines to add" and choice.value == []  # nothing ticked at first
+    assert len(at.get("download_button")) == 1
+    at = choice.select(0).run()
+    assert not at.exception and at.multiselect[0].value == [0]
+
+
 def test_results_ask_for_the_state_before_showing_dates():
     at = AppTest.from_function(_results_page_without_state, default_timeout=30).run()
     assert not at.exception

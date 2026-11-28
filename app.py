@@ -19,7 +19,7 @@ from pathlib import Path
 import ollama
 import streamlit as st
 
-from letter_explainer import deadlines, render
+from letter_explainer import deadlines, ics, render
 from letter_explainer.config import LLM_MODEL
 from letter_explainer.loading import IMAGE_SUFFIXES, PDF_SUFFIX
 from letter_explainer.pipeline import Analysis, analyze_letter
@@ -107,6 +107,35 @@ def show_deadlines(analysis: Analysis, results: list[deadlines.DeadlineResult]) 
                 for step in result.steps:
                     st.markdown(f"- {step}")
         st.caption(evidence_note(analysis, f"deadlines[{i}]"))
+    add_to_calendar(analysis, results)
+
+
+def add_to_calendar(analysis: Analysis, results: list[deadlines.DeadlineResult]) -> None:
+    """Let the user pick deadlines and download them as one calendar file.
+
+    Nothing is ticked at first: the tool sometimes lists dates that are not
+    deadlines, so the user decides which ones belong in their calendar.
+    """
+    f = analysis.fields
+    usable = [i for i, result in enumerate(results) if result.safe]
+    if not usable:
+        return
+    st.markdown("##### Add to your calendar")
+    chosen = st.multiselect(
+        "Deadlines to add",
+        options=usable,
+        format_func=lambda i: f"{f.deadlines[i].task} (act by {deadlines.show(results[i].safe)})",
+        placeholder="Tick the deadlines that are real",
+    )
+    st.download_button(
+        "Download calendar file (.ics)",
+        data=ics.calendar_file(ics.entries(analysis, results, chosen)),
+        file_name="letter-deadlines.ics",
+        mime="text/calendar",
+        disabled=not chosen,
+    )
+    st.caption("Opens in Outlook, Apple Calendar or Google Calendar, with reminders 3 days and 1 day before. "
+               "The file is made on this computer, but if your calendar syncs online, the deadline text goes there too.")
 
 
 def show_facts(analysis: Analysis) -> None:

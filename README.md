@@ -8,6 +8,7 @@ Official German letters from a health insurer, a bank or the Beitragsservice are
 - **amounts**: what you pay, what you receive, what only applies if something happens, and what is only information
 - **reference numbers** to quote when you reply or pay, with an IBAN checksum check
 - **how urgent it is**, including whether it is a payment reminder or an enforcement letter
+- **calendar entries**: tick the deadlines you want, and download them as one `.ics` file for Outlook, Apple or Google Calendar, with reminders 3 days and 1 day before
 
 Every fact comes with the exact words from the letter it was taken from, **highlighted on the original page**, so you can check it yourself instead of trusting the tool.
 
@@ -261,7 +262,7 @@ The tests use made-up letters and a stand-in for the model, so they run without 
 
 ## Next
 
-- **v2:** answers backed by official pages (retrieval over sources such as the Beitragsservice and health insurer pages), a neutral reply draft in German, and deadlines as calendar (.ics) files.
+- **v2:** deadlines as calendar (.ics) files (done), a neutral reply draft in German, and answers backed by official pages (retrieval over sources such as the Beitragsservice and health insurer pages).
 - **v3:** a Telegram bot or a phone-friendly version.
 
 ## License

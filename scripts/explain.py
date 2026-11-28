@@ -7,6 +7,7 @@ outputs/explain/.
 
 Usage (from the project folder):
     .venv\\Scripts\\python.exe -m scripts.explain samples\\generated\\rundfunk_01\\photo.jpg --state TH
+    .venv\\Scripts\\python.exe -m scripts.explain samples\\generated\\rundfunk_01\\photo.jpg --state TH --ics outputs\\deadlines.ics
     .venv\\Scripts\\python.exe -m scripts.explain data\\Letter\\L003 --state TH --received 2026-11-24
 """
 
@@ -17,7 +18,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from letter_explainer import deadlines, render
+from letter_explainer import deadlines, ics, render
 from letter_explainer.config import LLM_MODEL
 from letter_explainer.loading import letter_files
 from letter_explainer.pipeline import analyze_letter
@@ -34,7 +35,10 @@ def main() -> int:
     parser.add_argument("--model", default=LLM_MODEL)
     parser.add_argument("--state", choices=sorted(deadlines.STATES), help="your Bundesland, for public holidays")
     parser.add_argument("--received", type=dt.date.fromisoformat, help="date you received the letter, YYYY-MM-DD")
+    parser.add_argument("--ics", type=Path, help="also write every worked-out deadline to this calendar file (needs --state)")
     args = parser.parse_args()
+    if args.ics and not args.state:
+        parser.error("--ics needs --state: the dates depend on your state's public holidays")
 
     files = letter_files(args.paths[0]) if len(args.paths) == 1 and args.paths[0].is_dir() else args.paths
     analysis = analyze_letter(files, args.model)
@@ -49,12 +53,13 @@ def main() -> int:
         print(f"Reference: {r.label}: {r.value}")
     for a in f.amounts:
         print(f"Amount:    {a.amount} [{a.category}] {a.meaning}")
-    safe_dates = []
+    safe_dates, results = [], []
     for d in f.deadlines:
         when = d.date if d.kind == "fixed_date" else f"{d.count} {d.unit} from {d.starts_from}"
         print(f"Deadline:  {when}: {d.task}")
         if args.state:
             result = deadlines.calculate(d, analysis.letter_date, f.sender_kind, args.state, args.received)
+            results.append(result)
             if result.problem:
                 print(f"           cannot calculate: {result.problem}")
             else:
@@ -83,6 +88,10 @@ def main() -> int:
     for number, image in enumerate(render.highlighted_pages(analysis), 1):
         save_jpg(image, out_dir / f"page{number}.jpg")
     print(f"\nHighlighted pages saved to {out_dir.relative_to(ROOT)}")
+    if args.ics:
+        made = ics.entries(analysis, results, range(len(results)))
+        args.ics.write_bytes(ics.calendar_file(made))
+        print(f"Calendar file with {len(made)} deadline{'s' if len(made) != 1 else ''} saved to {args.ics}")
     return 0
 
 
