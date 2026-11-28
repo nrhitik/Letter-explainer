@@ -86,14 +86,47 @@ To try another Ollama model, set `LETTER_EXPLAINER_MODEL` (for example `gemma3:1
 The letters were split at random, before any measuring:
 
 - **7 build letters**, used while developing: every change to the prompt or the code was measured on these.
-- **10 check letters**, measured once the tool seemed ready. Their results may still lead to changes.
+- **10 check letters**, measured once the tool seemed ready. No change to the tool followed.
 - **10 final letters**, kept aside for one last measurement, after the last change.
 
 Every run on check or final letters is logged, so it is clear how often they were used.
 
 For the build and check letters, the answer files were started from the tool's own draft and then corrected by hand, to save time. The final letters were answered from scratch, without running the tool on them. To keep that manageable, they cover only the key fields: letter type, sender, sender kind, letter date, whether action is needed, the money to pay or receive, and the deadlines. Reference numbers and amounts that are only information are not measured on them.
 
+### Results on the 10 final letters
+
+These are the honest numbers. The answers were written from scratch, the tool had never been run on these letters, and it was not changed afterwards. The 10 letters were run 3 times in a row. Where the runs differed, the range is shown in brackets.
+
+| | Score |
+|---|---|
+| Sender | 100 % |
+| Letter date | 90 % |
+| Letter type | 83 % (80–90 %) |
+| Sender kind (public body or company) | 70 % |
+| Action needed or not | 30 % |
+| Money to pay or receive found | 2 of 2 |
+| Pay or receive amounts that are real | 2 of 6 |
+| Deadlines found | 2 of 3 |
+| Deadlines that are real | 2 of 9 (2 of 8 in one run) |
+| Quotes found in the letter | 93 % (93–95 %) |
+| Time per letter | 15 s |
+
+The mistakes show one clear weakness: **the tool sees duties that are not there.**
+
+- **Action needed.** By the hand-written answers, only 3 of these 10 letters need any action. All 7 mistakes go the same way: the tool said something must be done when nothing has to be done, for example when a payment is collected by SEPA direct debit.
+- **Dates that are not deadlines.** The tool listed 7 dates that are not deadlines, for example a card's validity date, years after the letter.
+- **"Pay" amounts.** 4 of the tool's 6 "pay" amounts are not money the recipient has to pay.
+- **Nothing important was missed.** The tool found all the money to pay or receive. False alarms are the safer kind of mistake, but they still cost the reader time and trust.
+
+Why the build letters below look so much better:
+
+- **The drafts hid this weakness.** In the build and check answers, which started from the tool's drafts, all 17 letters are marked as needing action. In the final answers, written from scratch, only 3 of 10 are. The most likely reason is that the drafts' "yes" was kept, which is exactly the bias the final letters were meant to avoid.
+- **The answer files had a mistake too.** After the run, one deadline in the final answers turned out to be a card's validity date, which is not a deadline. It was removed. With the first answers, deadlines found was 2 of 4.
+- **10 letters is few.** One letter more or less right moves a score by 10 points.
+
 ### Results on the 7 build letters
+
+These were measured while developing, so they are not a fair test. They are here for the comparison of the two models.
 
 | | gemma3:4b (used) | gemma3:12b |
 |---|---|---|
@@ -121,16 +154,8 @@ Please read these numbers with care:
 - **7 letters is very few.** One letter more or less right moves a score a lot.
 - **The build answers favour the tool.** They started from the tool's own draft, which makes it easy to overlook its mistakes. The final letters avoid this.
 - **The answer files had mistakes too.** Three deadlines in the build answer files were not in the letters at all. They were found by checking the misses and removed, and the scores above use the corrected files.
-- **The model is not perfectly repeatable.** Even with temperature 0 and a fixed seed, asking again can give a slightly different answer. The final measurement therefore runs the final letters 3 times and reports the average and the range.
+- **The model is not perfectly repeatable.** Even with temperature 0 and a fixed seed, asking again can give a slightly different answer. That is why the final letters were run 3 times.
 - **The image cleanup was tuned with all 27 letters**, using only the OCR confidence numbers, never the letter content or the answers.
-
-### Results on the 10 check letters
-
-*Not measured yet.*
-
-### Results on the 10 final letters
-
-*Not measured yet.* With 10 letters, one letter more or less right moves a score by up to 10 points.
 
 ### OCR: what each cleanup step adds
 
@@ -162,7 +187,8 @@ Measuring every change also showed what to throw away:
 
 ### Known limitations
 
-- **Some amounts are marked "pay" when they are only information**: 2 of the 5 "pay" amounts on the build letters, and 3 of 4 on the made-up letters, which contain such traps on purpose. Every real payment was found. Check the highlighted quote before you pay anything.
+- **Too many false alarms.** On the final letters, the tool said "action needed" for 7 letters where nothing had to be done (for example SEPA direct debits), and listed 7 dates that are not deadlines (for example a card's validity date).
+- **Some amounts are marked "pay" when they are not**: 4 of 6 on the final letters, 2 of 5 on the build letters, and 3 of 4 on the made-up letters, which contain such traps on purpose. No real payment was missed. Check the highlighted quote before you pay anything.
 - **Where a time span starts is often wrong**: from receiving the letter, or from its date. On the build letters it was right for only 1 of 2. If you don't enter the date you received the letter, the "safe" date does not depend on it.
 - Developed with health insurance, bank and Rundfunkbeitrag letters. Other letters (tax office, Ausländerbehörde, landlord) should work, but have not been measured.
 - Very dark, blurry or cut-off photos give poor OCR, and then poor answers.
@@ -209,6 +235,7 @@ Then:
 python -m scripts.make_split                  # splits the letters into build, check and final, once
 python -m scripts.draft_answers               # the tool's drafts for the build letters (--set check: check letters)
 python -m scripts.prepare_final_answers       # empty key-field answer forms for the final letters
+python -m scripts.fill_answers                # fill in a final letter's form, one simple question at a time
 python scripts\check_answers.py               # checks every answers.yaml, without showing its content
 python -m scripts.evaluate                    # scores the build letters
 python -m scripts.evaluate --set check        # scores the check letters
