@@ -1,7 +1,7 @@
 import pytest
 import yaml
 
-from letter_explainer.answers import check, load
+from letter_explainer.answers import check, is_empty, load
 
 VALID = """\
 letter_type: bank
@@ -39,6 +39,17 @@ def test_sender_may_list_several_acceptable_names():
     several = VALID.replace("sender: Beispielbank AG", "sender:\n  - Beispielbank AG\n  - Beispielbank")
     assert status_and_errors(several) == ("ok", "")
     assert "sender" in check(yaml.safe_load(VALID.replace("sender: Beispielbank AG", "sender: []"))).missing
+
+
+def test_key_fields_file_needs_no_references():
+    key_only = "scope: key_fields\n" + VALID.split("references:")[0] + "amounts: []\ndeadlines: []\naction_needed: false\n"
+    assert status_and_errors(key_only) == ("ok", "")
+    assert "scope must be one of" in status_and_errors("scope: some\n" + VALID)[1]
+
+
+def test_empty_files_are_recognised():
+    assert is_empty(yaml.safe_load("scope: key_fields\nletter_type:\nsender: ''\namounts: []\nnotes: ''\n"))
+    assert not is_empty(yaml.safe_load(VALID))
 
 
 def test_blank_file_is_not_started():

@@ -1,17 +1,18 @@
-"""Write draft answers for the BUILD letters, made by the tool itself, on this computer.
+"""Write draft answers for the BUILD or CHECK letters, made by the tool itself, on this computer.
 
-For each build letter (listed in data/split.yaml) this runs the full analysis
-locally and writes answers.draft.yaml next to the letter's answers.yaml. You
-then check every value against the letter, fix it, and save it as answers.yaml.
+For each letter (listed in data/split.yaml) this runs the full analysis locally
+and writes answers.draft.yaml next to the letter's answers.yaml. You then check
+every value against the letter, fix it, and save it as answers.yaml.
 
-Only build letters: a draft can make you overlook the model's mistakes. That is
-acceptable for letters used to improve the tool, but it would inflate the
-accuracy measured on the test letters, so those are filled in from scratch.
+Never for the final letters: a draft can make you overlook the model's mistakes.
+That is acceptable for letters used to improve the tool, but it would inflate
+the accuracy measured at the end, so the final letters are filled in from scratch.
 
 Prints only letter IDs and timings, never letter content.
 
 Usage (from the project folder):
-    .venv\\Scripts\\python.exe -m scripts.draft_answers
+    .venv\\Scripts\\python.exe -m scripts.draft_answers               (all build letters)
+    .venv\\Scripts\\python.exe -m scripts.draft_answers --set check   (all check letters)
     .venv\\Scripts\\python.exe -m scripts.draft_answers L004 L008     (only these)
 """
 
@@ -81,7 +82,8 @@ def to_answers(analysis: Analysis) -> dict:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("letters", nargs="*", help="build letter IDs (default: all build letters)")
+    parser.add_argument("letters", nargs="*", help="build or check letter IDs (default: all letters of --set)")
+    parser.add_argument("--set", choices=["build", "check"], default="build", help="which letters, if none are named")
     parser.add_argument("--model", default=LLM_MODEL)
     parser.add_argument("--overwrite", action="store_true", help="replace existing drafts")
     parser.add_argument("--data", type=Path, default=DATA, help=argparse.SUPPRESS)  # for testing
@@ -91,14 +93,18 @@ def main() -> int:
     if not args.split.exists():
         print("No split yet. Run first:  .venv\\Scripts\\python.exe -m scripts.make_split")
         return 1
-    build = yaml.safe_load(args.split.read_text(encoding="utf-8"))["build"]
-    not_build = [letter for letter in args.letters if letter not in build]
-    if not_build:
-        print(f"Refused: {', '.join(not_build)} {'is' if len(not_build) == 1 else 'are'} not a build letter. "
-              "Test letters must be answered from scratch.")
+    split = yaml.safe_load(args.split.read_text(encoding="utf-8"))
+    allowed = split["build"] + split.get("check", [])
+    refused = [letter for letter in args.letters if letter not in allowed]
+    if refused:
+        print(f"Refused: {', '.join(refused)} {'is' if len(refused) == 1 else 'are'} not a build or check letter. "
+              "Final letters must be answered from scratch.")
+        return 1
+    if args.set == "check" and "check" not in split:
+        print("No check letters yet. Run first:  .venv\\Scripts\\python.exe -m scripts.make_split")
         return 1
 
-    for letter_id in args.letters or build:
+    for letter_id in args.letters or split[args.set]:
         folder = args.data / letter_id
         target = folder / "answers.draft.yaml"
         if target.exists() and not args.overwrite:

@@ -83,10 +83,15 @@ To try another Ollama model, set `LETTER_EXPLAINER_MODEL` (for example `gemma3:1
 
 27 real letters (mostly from a statutory health insurer and banks, plus the Rundfunkbeitrag), 59 pages, almost all phone photos and a few PDFs. They are private and not part of this repository. The correct answer for each letter was written by hand in a YAML file.
 
-The letters were split once, at random, before any measuring:
+The letters were split at random, before any measuring:
 
-- **7 build letters** used while developing: every change to the prompt or the code was measured on these
-- **20 test letters** kept aside for one final measurement, once the tool is finished. Every run on them is logged, so it is clear how often they were used.
+- **7 build letters**, used while developing: every change to the prompt or the code was measured on these.
+- **10 check letters**, measured once the tool seemed ready. Their results may still lead to changes.
+- **10 final letters**, kept aside for one last measurement, after the last change.
+
+Every run on check or final letters is logged, so it is clear how often they were used.
+
+For the build and check letters, the answer files were started from the tool's own draft and then corrected by hand, to save time. The final letters were answered from scratch, without running the tool on them. To keep that manageable, they cover only the key fields: letter type, sender, sender kind, letter date, whether action is needed, the money to pay or receive, and the deadlines. Reference numbers and amounts that are only information are not measured on them.
 
 ### Results on the 7 build letters
 
@@ -114,14 +119,18 @@ The bigger model missed more of what is in the letter and was four times slower,
 Please read these numbers with care:
 
 - **7 letters is very few.** One letter more or less right moves a score a lot.
-- **The build answers favour the tool.** To save time, the answer files for the build letters were started from the tool's own draft and then corrected by hand. The 20 test letters are answered from scratch.
+- **The build answers favour the tool.** They started from the tool's own draft, which makes it easy to overlook its mistakes. The final letters avoid this.
 - **The answer files had mistakes too.** Three deadlines in the build answer files were not in the letters at all. They were found by checking the misses and removed, and the scores above use the corrected files.
-- **The model is not perfectly repeatable.** Even with temperature 0 and a fixed seed, asking again can give a slightly different answer. The final measurement therefore runs the test letters 3 times and reports the average and the range.
+- **The model is not perfectly repeatable.** Even with temperature 0 and a fixed seed, asking again can give a slightly different answer. The final measurement therefore runs the final letters 3 times and reports the average and the range.
 - **The image cleanup was tuned with all 27 letters**, using only the OCR confidence numbers, never the letter content or the answers.
 
-### Results on the 20 test letters
+### Results on the 10 check letters
 
 *Not measured yet.*
+
+### Results on the 10 final letters
+
+*Not measured yet.* With 10 letters, one letter more or less right moves a score by up to 10 points.
 
 ### OCR: what each cleanup step adds
 
@@ -192,14 +201,19 @@ action_needed: true
 notes: ""
 ```
 
+A file that starts with `scope: key_fields` gives only the key fields: no `references`, and only the `pay` and `receive` amounts. Reference numbers and the other amounts are then not scored for that letter.
+
 Then:
 
 ```
+python -m scripts.make_split                  # splits the letters into build, check and final, once
+python -m scripts.draft_answers               # the tool's drafts for the build letters (--set check: check letters)
+python -m scripts.prepare_final_answers       # empty key-field answer forms for the final letters
 python scripts\check_answers.py               # checks every answers.yaml, without showing its content
-python -m scripts.make_split                  # splits the letters into build and test, once
 python -m scripts.evaluate                    # scores the build letters
+python -m scripts.evaluate --set check        # scores the check letters
 python -m scripts.evaluate --samples          # scores the made-up letters
-python -m scripts.evaluate --set test --final --repeat 3   # the final measurement
+python -m scripts.evaluate --set final --final --repeat 3   # the final measurement
 ```
 
 ## Development

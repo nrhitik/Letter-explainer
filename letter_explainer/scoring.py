@@ -16,6 +16,11 @@ are right or wrong. Lists are matched item by item:
 
 For lists we count how many correct items the tool found (recall) and how many
 of the tool's items are correct (precision).
+
+An answer file with "scope: key_fields" lists no reference numbers and only the
+amounts to pay or receive. For it, references and "all amounts" are not scored
+(nothing expected, nothing counted from the tool); key amounts and everything
+else are scored as usual.
 """
 
 from __future__ import annotations
@@ -161,6 +166,10 @@ def _score_deadlines(expected: list[dict], analysis: Analysis) -> ListScore:
     return score
 
 
+def key_fields_only(expected: dict) -> bool:
+    return expected.get("scope") == "key_fields"
+
+
 def expected_senders(expected: dict) -> list[str]:
     """The answer file may give one sender name or a list of acceptable ones."""
     sender = expected["sender"]
@@ -180,11 +189,12 @@ def compare(letter: str, expected: dict, analysis: Analysis) -> LetterScore:
     for ev in analysis.evidence:
         quotes[ev.status] = quotes.get(ev.status, 0) + 1
     amounts, key_amounts = _score_amounts(expected.get("amounts") or [], analysis)
+    key_only = key_fields_only(expected)
     return LetterScore(
         letter=letter,
         single=single,
-        references=_score_references(expected.get("references") or [], analysis),
-        amounts=amounts,
+        references=ListScore() if key_only else _score_references(expected.get("references") or [], analysis),
+        amounts=ListScore() if key_only else amounts,
         key_amounts=key_amounts,
         deadlines=_score_deadlines(expected.get("deadlines") or [], analysis),
         quotes=quotes,
@@ -195,11 +205,13 @@ def compare(letter: str, expected: dict, analysis: Analysis) -> LetterScore:
 def failed(letter: str, expected: dict) -> LetterScore:
     """Score for a letter the tool could not answer: everything counts as wrong, nothing as skipped."""
     amounts = _distinct_expected_amounts(expected.get("amounts") or [])
+    key_only = key_fields_only(expected)
+    references = [r for r in expected.get("references") or [] if not is_iban(r.get("label"), r["value"])]
     return LetterScore(
         letter=letter,
         single={name: False for name in SINGLE_FIELDS},
-        references=ListScore(expected=len([r for r in expected.get("references") or [] if not is_iban(r.get("label"), r["value"])])),
-        amounts=ListScore(expected=len(amounts)),
+        references=ListScore(expected=0 if key_only else len(references)),
+        amounts=ListScore(expected=0 if key_only else len(amounts)),
         key_amounts=ListScore(expected=len([a for a in amounts if a[1] in KEY_CATEGORIES])),
         deadlines=ListScore(expected=len(expected.get("deadlines") or [])),
         failed=True,

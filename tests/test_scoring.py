@@ -71,6 +71,18 @@ def test_a_false_you_pay_counts_against_the_tool():
     assert (score.key_amounts.found, score.key_amounts.expected, score.key_amounts.predicted) == (0, 0, 1)
 
 
+def test_key_fields_files_score_no_references_and_no_other_amounts():
+    expected = {**EXPECTED, "scope": "key_fields", "amounts": [{"amount": "55,08", "category": "pay"}]}
+    del expected["references"]
+    score = scoring.compare("X", expected, make_analysis())
+    assert (score.references.expected, score.references.predicted) == (0, 0)
+    assert (score.amounts.expected, score.amounts.predicted) == (0, 0)  # the tool's 5,00 "only_if" is not counted
+    assert (score.key_amounts.found, score.key_amounts.expected, score.key_amounts.predicted) == (1, 1, 1)
+    assert score.deadlines.found == 1
+    failed = scoring.failed("X", expected)
+    assert (failed.amounts.expected, failed.key_amounts.expected) == (0, 1)
+
+
 def test_wrong_single_fields_are_named():
     expected = {**EXPECTED, "letter_type": "bank", "letter_date": dt.date(2026, 11, 21)}
     line = scoring.letter_line(scoring.compare("X", expected, make_analysis()))

@@ -8,6 +8,10 @@ Each file ends up in one of four states:
   incomplete   - some required fields are still empty
   ERROR        - something is filled in wrongly (typo, wrong format)
   ok           - complete and valid
+
+A file with "scope: key_fields" (used for the final letters) gives only the key
+fields: no reference numbers, and only the amounts to pay or receive. Scoring
+then leaves out reference numbers and the other amounts.
 """
 
 from __future__ import annotations
@@ -29,7 +33,8 @@ DEADLINE_KINDS = set(get_args(DeadlineKind))
 UNITS = set(get_args(TimeUnit))
 STARTS_FROM = set(get_args(StartsFrom))
 
-TOP_KEYS = {"letter_type", "sender", "sender_kind", "letter_date", "references", "amounts", "deadlines", "action_needed", "notes"}
+TOP_KEYS = {"scope", "letter_type", "sender", "sender_kind", "letter_date", "references", "amounts", "deadlines", "action_needed", "notes"}
+SCOPES = {"all_fields", "key_fields"}  # no scope line: all_fields
 REFERENCE_KEYS = {"label", "value"}
 AMOUNT_KEYS = {"amount", "category"}
 DEADLINE_KEYS = {"kind", "date", "count", "unit", "starts_from"}
@@ -101,6 +106,8 @@ def check(data: dict) -> Report:
     """Check one answer file's content."""
     r = Report()
     _check_keys(r, "top level", data, TOP_KEYS)
+    if data.get("scope") is not None and data.get("scope") not in SCOPES:
+        r.errors.append(f"scope must be one of: {', '.join(sorted(SCOPES))}")
 
     _check_choice(r, "letter_type", data.get("letter_type"), LETTER_TYPES)
     sender = data.get("sender")
@@ -168,6 +175,11 @@ def check(data: dict) -> Report:
         r.errors.append("notes must be text: put it in quotes")
 
     return r
+
+
+def is_empty(data: dict) -> bool:
+    """True if nothing at all is filled in (every field blank or an empty list)."""
+    return all(is_blank(value) or value == [] for key, value in data.items() if key != "scope")
 
 
 def load(path: Path) -> tuple[dict | None, str | None]:

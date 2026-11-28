@@ -1,12 +1,14 @@
 """Measure how accurate the tool is, against hand-written correct answers.
 
-Which letters:
-  (default)            the build letters listed in data/split.yaml
-  --set test --final   the test letters. Only once you have stopped changing the
-                       tool: every test run is logged in outputs/eval/test_runs.log,
-                       so the README can say how often the test letters were used.
-  --samples            the made-up letters (answers in samples/answers/), read from
-                       one generated image variant (--variant, default "photo")
+Which letters (listed in data/split.yaml):
+  (default)             the build letters
+  --set check           the check letters: the first half of the test letters
+  --set final --final   the final letters, only once you have stopped changing
+                        the tool. Every run on check or final letters is logged in
+                        outputs/eval/test_runs.log, so the README can say how often
+                        they were used.
+  --samples             the made-up letters (answers in samples/answers/), read from
+                        one generated image variant (--variant, default "photo")
 
 --repeat N scores the same letters N times. The model does not always give the
 same answer, so this shows how much the scores move: average (lowest-highest).
@@ -19,7 +21,8 @@ Usage (from the project folder):
     .venv\\Scripts\\python.exe -m scripts.evaluate
     .venv\\Scripts\\python.exe -m scripts.evaluate --samples
     .venv\\Scripts\\python.exe -m scripts.evaluate --model gemma3:12b
-    .venv\\Scripts\\python.exe -m scripts.evaluate --set test --final --repeat 3
+    .venv\\Scripts\\python.exe -m scripts.evaluate --set check
+    .venv\\Scripts\\python.exe -m scripts.evaluate --set final --final --repeat 3
 """
 
 from __future__ import annotations
@@ -67,16 +70,16 @@ def real_letters(which: str) -> list[tuple[str, list[Path], Path]]:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--set", choices=["build", "test"], default="build", help="which real letters")
-    parser.add_argument("--final", action="store_true", help="needed for --set test")
+    parser.add_argument("--set", choices=["build", "check", "final"], default="build", help="which real letters")
+    parser.add_argument("--final", action="store_true", help="needed for --set final")
     parser.add_argument("--samples", action="store_true", help="use the made-up letters instead")
     parser.add_argument("--variant", default="photo", help="image variant for --samples, e.g. clean, photo, sideways")
     parser.add_argument("--model", default=LLM_MODEL)
     parser.add_argument("--repeat", type=int, default=1, help="score the same letters this many times")
     args = parser.parse_args()
 
-    if args.set == "test" and not args.final and not args.samples:
-        print("The test letters are for the final measurement only. If you have stopped changing the tool, add --final.")
+    if args.set == "final" and not args.final and not args.samples:
+        print("The final letters are for the final measurement only. If you have stopped changing the tool, add --final.")
         return 1
     if args.repeat < 1:
         print("--repeat must be 1 or more.")
@@ -145,9 +148,10 @@ def main() -> int:
     (folder / "predictions.json").write_text(json.dumps(first_predictions, indent=2, ensure_ascii=False), encoding="utf-8")
     for number, (_, _, predictions) in enumerate(runs[1:], start=2):
         (folder / f"predictions_run{number}.json").write_text(json.dumps(predictions, indent=2, ensure_ascii=False), encoding="utf-8")
-    if args.set == "test" and not args.samples:
+    if args.set in ("check", "final") and not args.samples:
         with (OUTPUT / "test_runs.log").open("a", encoding="utf-8") as log:
-            log.write(f"{stamp} model={args.model} repeat={args.repeat} letters={first_summary['letters']} skipped={len(skipped)}\n")
+            log.write(f"{stamp} set={args.set} model={args.model} repeat={args.repeat} "
+                      f"letters={first_summary['letters']} skipped={len(skipped)}\n")
     print(f"\nSaved to {folder.relative_to(ROOT)} (summary.json: scores; predictions*.json: the tool's answers, local only)")
     return 0
 
