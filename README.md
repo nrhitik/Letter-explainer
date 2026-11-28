@@ -9,6 +9,7 @@ Official German letters from a health insurer, a bank or the Beitragsservice are
 - **reference numbers** to quote when you reply or pay, with an IBAN checksum check
 - **how urgent it is**, including whether it is a payment reminder or an enforcement letter
 - **calendar entries**: tick the deadlines you want, and download them as one `.ics` file for Outlook, Apple or Google Calendar, with reminders 3 days and 1 day before
+- **a reply in German**: choose what you want to say (ask for more time, disagree, ask a question, pay in instalments, send documents), add a note in English, and get a formal German letter with an English translation, ready to fill in and send
 
 Every fact comes with the exact words from the letter it was taken from, **highlighted on the original page**, so you can check it yourself instead of trusting the tool.
 
@@ -40,6 +41,7 @@ A few design decisions:
 - **Two dates per deadline.** "Due" is the estimate with all the rules applied. "Safe" relies on none of the generous rules (no extra days for posting, no moving off weekends). Acting by the safe date is always early enough.
 - **Quotes before facts.** In the JSON schema the quote comes before the value, so the model finds the passage first and then states the fact. The quote is what makes each fact checkable.
 - **Plain code where plain code is enough.** Payment reminders and enforcement letters are recognised by keywords (Mahnung, Vollstreckung, Pfändung, …), and IBANs by their checksum, not by the model.
+- **Replies are mostly plain code.** The letter frame and the key sentence for each kind of reply ("hiermit lege ich gegen Ihr Schreiben vom … Widerspruch ein.") are fixed, correct German. The model only puts your note into German and translates its German back into English, so you see what you would really send. Any number in its German that is not in your note is flagged.
 - **Limits on list length.** The schema caps how many amounts, deadlines and actions the model may list, and Ollama enforces the cap while the model writes. Without it, one real letter made the model repeat "actions" about 119 times until its answer was cut off.
 
 ## Install
@@ -185,6 +187,7 @@ Measuring every change also showed what to throw away:
 - A third page detector (looking for the brightest area) found the wrong "page" on 11 of 12 real pages it was used on. Removing it raised the average OCR confidence on the real letters from 84.2 to 86.6 and found 14 % more words.
 - Telling the model to "list each reference, amount, deadline and action only once" made it find fewer reference numbers (only 5 of 10), so it was removed.
 - A second, focused question to the model about each amount marked "pay" or "receive". On the made-up letters it removed every false "pay". On the real build letters it turned a real payment into "information" (asked as yes/no) or mixed up "pay" and "receive" (asked as a choice of the four categories). Missing a real payment is worse than a false alarm, so it was left out.
+- Letting the model write the whole reply from the letter's facts. On a made-up letter it repeated the letter's warnings, asked the sender to pay instead of the person, left out the person's reason, and once even "confirmed" the debt. Now plain code writes the key sentences and the model only translates the person's note.
 
 ### Known limitations
 
@@ -262,7 +265,7 @@ The tests use made-up letters and a stand-in for the model, so they run without 
 
 ## Next
 
-- **v2:** deadlines as calendar (.ics) files (done), a neutral reply draft in German, and answers backed by official pages (retrieval over sources such as the Beitragsservice and health insurer pages).
+- **v2:** deadlines as calendar (.ics) files (done), reply drafts in German (done), and answers backed by official pages (retrieval over sources such as the Beitragsservice and health insurer pages).
 - **v3:** a Telegram bot or a phone-friendly version.
 
 ## License

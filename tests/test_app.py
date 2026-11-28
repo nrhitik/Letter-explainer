@@ -54,6 +54,39 @@ def test_deadlines_can_be_added_to_a_calendar():
     assert not at.exception and at.multiselect[0].value == [0]
 
 
+def _results_page_with_a_stand_in_model():
+    import datetime as dt
+    from types import SimpleNamespace
+
+    import app
+    from letter_explainer import extraction, reply
+    from tests.fakes import make_analysis
+
+    def chat(**kwargs):
+        body = reply.NoteInGerman(german="Ich bin gerade umgezogen.", english="I have just moved house.")
+        return SimpleNamespace(message=SimpleNamespace(content=body.model_dump_json()))
+
+    real_chat = extraction.ollama.chat
+    extraction.ollama.chat = chat
+    try:
+        app.show_results(make_analysis(), "TH", None, today=dt.date(2026, 11, 27))
+    finally:
+        extraction.ollama.chat = real_chat
+
+
+def test_a_reply_draft_can_be_written():
+    at = AppTest.from_function(_results_page_with_a_stand_in_model, default_timeout=30).run()
+    purpose = next(s for s in at.selectbox if s.label == "What do you want to say?")
+    assert purpose.value is None  # nothing chosen for the user
+    at = purpose.select("more_time").run()
+    at = next(t for t in at.text_area if t.label.startswith("What should it say?")).input("I have just moved house.").run()
+    at = next(b for b in at.button if b.label == "Write the draft").click().run()
+    assert not at.exception
+    letter = next(t for t in at.text_area if t.label.startswith("Your letter in German")).value
+    assert "Betreff: Bitte um Fristverlängerung" in letter and "Ich bin gerade umgezogen." in letter
+    assert any("I have just moved house." in m.value for m in at.markdown)
+
+
 def test_results_ask_for_the_state_before_showing_dates():
     at = AppTest.from_function(_results_page_without_state, default_timeout=30).run()
     assert not at.exception

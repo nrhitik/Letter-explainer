@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TypeVar
+
 import ollama
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from .config import LLM_MODEL
-from .schema import SCHEMA, SYSTEM_PROMPT, LetterFields
+from .schema import SCHEMA, SYSTEM_PROMPT, LetterFields  # noqa: F401  (SCHEMA: what the model must return)
+
+Answer = TypeVar("Answer", bound=BaseModel)
 
 OPTIONS = {
     "temperature": 0,  # always take the most likely next token -> repeatable answers
@@ -34,16 +38,20 @@ def context_size(prompt_characters: int) -> int:
 
 def extract_fields(letter_text: str, model: str = LLM_MODEL) -> LetterFields:
     """Send the letter text to the model and return the facts it found."""
-    user_message = f"Letter:\n\n{letter_text}"
+    return ask(model, SYSTEM_PROMPT, f"Letter:\n\n{letter_text}", LetterFields)
+
+
+def ask(model: str, system: str, user_message: str, answer_type: type[Answer]) -> Answer:
+    """One question to the local model. The answer must fit `answer_type` (a Pydantic model)."""
     try:
         response = ollama.chat(
             model=model,
             messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system},
                 {"role": "user", "content": user_message},
             ],
-            format=SCHEMA,  # Ollama forces the output to follow this JSON schema
-            options={**OPTIONS, "num_ctx": context_size(len(SYSTEM_PROMPT) + len(user_message))},
+            format=answer_type.model_json_schema(),  # Ollama forces the output to follow this JSON schema
+            options={**OPTIONS, "num_ctx": context_size(len(system) + len(user_message))},
         )
     except ConnectionError as exc:
         raise ExtractionError("Cannot reach Ollama. Is the Ollama app running?") from exc
@@ -51,7 +59,7 @@ def extract_fields(letter_text: str, model: str = LLM_MODEL) -> LetterFields:
         raise ExtractionError(f"Ollama refused the request: {exc.error}") from exc
 
     try:
-        return LetterFields.model_validate_json(response.message.content)
+        return answer_type.model_validate_json(response.message.content)
     except ValidationError as exc:
         # Field names and error kinds only: the offending values may be letter text.
         problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'whole answer'}: {e['type']}" for e in exc.errors()[:3])

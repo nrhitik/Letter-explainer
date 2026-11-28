@@ -19,7 +19,7 @@ from pathlib import Path
 import ollama
 import streamlit as st
 
-from letter_explainer import deadlines, ics, render
+from letter_explainer import deadlines, ics, render, reply
 from letter_explainer.config import LLM_MODEL
 from letter_explainer.loading import IMAGE_SUFFIXES, PDF_SUFFIX
 from letter_explainer.pipeline import Analysis, analyze_letter
@@ -165,6 +165,60 @@ def show_facts(analysis: Analysis) -> None:
             st.markdown(f"- IBAN: `{iban.iban}`  \n  <small>{check}</small>", unsafe_allow_html=True)
 
 
+def show_reply(analysis: Analysis, model: str) -> None:
+    """A German reply drafted on this computer, with an English translation."""
+    f = analysis.fields
+    st.markdown("#### Write a reply")
+    st.caption("A short letter in German, drafted on this computer, with an English translation. You check it and send it yourself.")
+    purpose = st.selectbox(
+        "What do you want to say?",
+        options=list(reply.PURPOSES),
+        format_func=lambda key: reply.PURPOSES[key].label,
+        index=None,
+        placeholder="Choose",
+    )
+    if purpose is None:
+        return
+    chosen = reply.PURPOSES[purpose]
+    note = st.text_area(
+        "What should it say? In English" + ("" if chosen.needs_note else " (optional)"),
+        placeholder="e.g. I lost my job last month and can pay by 15 January.",
+    )
+    picked = []
+    if f.references:
+        picked = st.multiselect(
+            "Reference numbers for the subject line",
+            options=list(range(len(f.references))),
+            format_func=lambda i: f"{f.references[i].label}: {f.references[i].value}",
+            placeholder="Tick the ones the letter asks you to quote",
+        )
+    references = [f.references[i] for i in picked]
+    key = reply.draft_key(analysis, purpose, note, picked)
+    if st.button("Write the draft"):
+        if chosen.needs_note and not note.strip():
+            st.warning("Please write what you want to say.")
+            return
+        with st.spinner("Writing the draft on this computer…"):
+            try:
+                draft = reply.write_reply(analysis, purpose, note, references, model=model)
+            except Exception as exc:  # show what went wrong instead of a crash page
+                st.error(str(exc))
+                return
+        st.session_state["reply"] = (key, draft)
+    stored = st.session_state.get("reply")
+    if not stored or stored[0] != key:
+        return
+    draft = stored[1]
+    edited = st.text_area("Your letter in German (you can edit it here)", value=draft.letter, height=460)
+    st.download_button("Download as a text file", data=edited.encode("utf-8"), file_name="reply.txt", mime="text/plain")
+    st.markdown(f"**What it says, in English.** Subject: {draft.subject_english}.")
+    st.write(draft.english)
+    if draft.unchecked_numbers:
+        st.warning("Check these numbers in the draft. They are not in your note: " + ", ".join(draft.unchecked_numbers))
+    st.caption("Replace everything in [brackets]. Check every sentence before you send it: this is a draft, not legal advice. "
+               "A Widerspruch must be signed and arrive before the deadline: send it by post and keep a copy.")
+
+
 def show_letter(analysis: Analysis) -> None:
     st.markdown("#### The letter")
     found = [ev.field for ev in analysis.evidence if ev.match]
@@ -178,7 +232,9 @@ def show_letter(analysis: Analysis) -> None:
         st.image(image, channels="BGR", caption=f"Page {number}", width="stretch")
 
 
-def show_results(analysis: Analysis, state: str | None, received: dt.date | None, today: dt.date | None = None) -> None:
+def show_results(
+    analysis: Analysis, state: str | None, received: dt.date | None, today: dt.date | None = None, model: str = LLM_MODEL
+) -> None:
     f = analysis.fields
     today = today or dt.date.today()
     results = [deadlines.calculate(d, analysis.letter_date, f.sender_kind, state, received) for d in f.deadlines] if state else []
@@ -196,6 +252,7 @@ def show_results(analysis: Analysis, state: str | None, received: dt.date | None
         st.write(f.summary)
         show_facts(analysis)
         show_deadlines(analysis, results)
+        show_reply(analysis, model)
     with right:
         show_letter(analysis)
     st.divider()
@@ -238,7 +295,7 @@ def main() -> None:
         st.session_state["analysis"], st.session_state["key"] = analysis, key
 
     if st.session_state.get("key") == key:
-        show_results(st.session_state["analysis"], state, received)
+        show_results(st.session_state["analysis"], state, received, model=model)
 
 
 if __name__ == "__main__":
